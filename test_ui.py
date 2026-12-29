@@ -110,10 +110,20 @@ def mock():
                     fuelUnit=0,rangeUnit=0,speedUnit=0,tripStatus=1).items():
         assert root.setProperty(k,v)
 
+def begin():
+    root.setProperty('eventLibrary',1)
+exports=[]
+def export():
+    exports.append(1)
+    root.setProperty('usbStatus',-1 if len(exports)==1 else 2)
+root.saveTrip.connect(export)
+root.beginTrip.connect(begin)
 root.readTrip.connect(mock)
 tap(305,702)
 assert diag.property('count')==1 and diag.property('busy')
 assert diag.value(0)=='0 ?'
+tap(570,689)
+assert exports==[]
 tap(116,806)
 assert not diag.property('busy') and not diag.property('hasData')
 tap(633,806)
@@ -129,7 +139,14 @@ for _ in range(125):
 assert diag.property('count') == 12 and len(responses)==12
 assert diag.property('changes') == 1 and not diag.property('busy')
 assert diag.value(0)=='32' and diag.value(3)=='329 km'
+tap(570,689)
+check('usbStatus',-1)
+tap(570,689)
+check('usbStatus',2)
+tap(570,689)
+assert len(exports)==2
 save('test-fixture')
+root.beginTrip.disconnect(begin)
 root.readTrip.disconnect(mock)
 tap(300,697)
 assert not diag.property('hasData') and diag.value(0)=='–'

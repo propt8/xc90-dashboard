@@ -6,18 +6,28 @@
     {
       "id": "0x000000D8",
       "name": "XC90 Dashboard",
-      "version": "0.3.0-beta",
-      "versionCode": 2,
-      "summary": "XC90 T8 sąnaudų ir kainos skaičiuoklė. Skiltis „Testas“ tikrina 4 kelionės kompiuterio laukus. Bandykite stovėdami.",
+      "version": "0.4.0-beta",
+      "versionCode": 3,
+      "summary": "XC90 T8 sąnaudų ir kainos skaičiuoklė. 4 rodmenys, bibliotekos patikra ir CSV į USB. Elektros dar neskaito. Bandykite stovėdami.",
       "author": "propt8",
-      "url": "packages/0x000000D8-0.3.0-beta.zip",
-      "size": 32184,
-      "sha256": "99f46f1e7de996198868ab25c09abe3c767bd1696e2bdad0cafd006deb46e872",
+      "url": "packages/0x000000D8-0.4.0-beta.zip",
+      "size": 34037,
+      "sha256": "502ec7fcfad0a959ebca12f95fccb040ae38394fbd99b9e3cef922808948d048",
       "ihu": [
         "3.2"
       ],
       "icon": "images/0x000000D8.png",
       "versions": [
+        {
+          "version": "0.3.0-beta",
+          "versionCode": 2,
+          "url": "packages/0x000000D8-0.3.0-beta.zip",
+          "size": 32184,
+          "sha256": "99f46f1e7de996198868ab25c09abe3c767bd1696e2bdad0cafd006deb46e872",
+          "ihu": [
+            "3.2"
+          ]
+        },
         {
           "version": "0.1.0-beta",
           "versionCode": 1,

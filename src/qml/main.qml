@@ -9,7 +9,11 @@ Item {
     property int banner: 0
     property int full: 0
     signal wantsFullScreen()
+    signal beginTrip()
     signal readTrip()
+    signal saveTrip()
+    property int eventLibrary: 0
+    property int usbStatus: 0
     property int tripStatus: 0
     property int rawFuel: -1
     property int rawMean: -1

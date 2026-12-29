@@ -7,6 +7,7 @@
  * the drawing. */
 #include "qt51.h"
 #include "trip.h"
+#include "testlog.h"
 enum { SCREEN_W = 768, SCREEN_H = 1024 };
 
 void operator delete(void *) noexcept {}                 /* Qt objects here live as long as the process */
@@ -83,16 +84,17 @@ static void describe(bool collapsed)
 
 /* ---- the object that gets Qt's signals ---- */
 
-/* What moc would write for the five slots. */
-#define NAMES "TileShell\0onWill\0\0onDid\0onFrame\0onFull\0onTrip"
-#define ENTRY(i, at, n) { -1, n, 0, 7 * 16 - i * 16 + at }
-static const struct { QByteArrayData d[7]; char s[sizeof NAMES]; } tile_strings = {
-  { ENTRY(0, 0, 9), ENTRY(1, 10, 6), ENTRY(2, 17, 0), ENTRY(3, 18, 5), ENTRY(4, 24, 7), ENTRY(5, 32, 6), ENTRY(6, 39, 6) }, NAMES };
+/* Qt 5.1 moc layout, seven slots with no arguments. */
+#define NAMES "TileShell\0onWill\0\0onDid\0onFrame\0onFull\0onTrip\0onBegin\0onSave"
+#define ENTRY(i, at, n) { -1, n, 0, 9 * 16 - i * 16 + at }
+static const struct { QByteArrayData d[9]; char s[sizeof NAMES]; } tile_strings = {
+  { ENTRY(0, 0, 9), ENTRY(1, 10, 6), ENTRY(2, 17, 0), ENTRY(3, 18, 5), ENTRY(4, 24, 7),
+    ENTRY(5, 32, 6), ENTRY(6, 39, 6), ENTRY(7, 46, 7), ENTRY(8, 54, 6) }, NAMES };
 static const unsigned tile_data[] = {
-  7, 0, 0, 0, 5, 14, 0, 0, 0, 0, 0, 0, 0, 0,             /* revision, class; 5 methods at 14; nothing else */
-  1, 0, 39, 2, 0x0a,  3, 0, 40, 2, 0x0a,  4, 0, 41, 2, 0x0a,  5, 0, 42, 2, 0x0a,  6, 0, 43, 2, 0x0a,
-  43, 43, 43, 43, 43,                                        /* all return void */
-  0 };
+  7, 0, 0, 0, 7, 14, 0, 0, 0, 0, 0, 0, 0, 0,
+  1, 0, 49, 2, 0x0a,  3, 0, 50, 2, 0x0a,  4, 0, 51, 2, 0x0a,  5, 0, 52, 2, 0x0a,
+  6, 0, 53, 2, 0x0a,  7, 0, 54, 2, 0x0a,  8, 0, 55, 2, 0x0a,
+  43, 43, 43, 43, 43, 43, 43, 0 };
 static void tile_metacall(QObject *o, QMetaObject::Call c, int id, void **a);
 extern const QMetaObject *const object_meta __asm__("__imp_?staticMetaObject@QObject@@2UQMetaObject@@B");
 static QMetaObject tile_meta = { 0, &tile_strings, tile_data, tile_metacall, 0, 0 };
@@ -106,7 +108,7 @@ public:
   int qt_metacall(QMetaObject::Call c, int id, void **a) override
   {
     id = QObject::qt_metacall(c, id, a);
-    if (id >= 0 && c == QMetaObject::InvokeMetaMethod) { if (id < 5) tile_metacall(this, c, id, a); id -= 5; }
+    if (id >= 0 && c == QMetaObject::InvokeMetaMethod) { if (id < 7) tile_metacall(this, c, id, a); id -= 7; }
     return id;
   }
 
@@ -117,10 +119,17 @@ public:
   void onFrame() { if (!frames++) ihu_log(L"[host] first frame"); }
   void onFull() { ihu_log(L"[host] asking for full screen"); if (sysui) ivi.full_screen(sysui); }
 
+  void onBegin() {
+    if (shown && !changing && last.state == FULL) set("eventLibrary",testlog::begin());
+  }
+  void onSave() {
+    if (shown && !changing && last.state == FULL) set("usbStatus",testlog::save());
+  }
   void onTrip() {
     if (!shown || changing || last.state != FULL) { set("tripStatus",-5); return; }
     trip::Record r = {};
     int result = trip::sample(r);
+    testlog::record(result,r);
     if (result == 1) {
       set("rawFuel", r.currentFuel);
       set("rawMean", r.averageFuel);
@@ -224,6 +233,8 @@ static void tile_metacall(QObject *o, QMetaObject::Call c, int id, void **a)
     case 2: t->onFrame(); break;
     case 3: t->onFull(); break;
     case 4: t->onTrip(); break;
+    case 5: t->onBegin(); break;
+    case 6: t->onSave(); break;
   }
 }
 
@@ -311,6 +322,8 @@ extern "C" int ihu_main(void)
   view->setSource(QUrl::fromLocalFile(text(path)));
   if (view->rootObject()) {
     link(view->rootObject(), "2wantsFullScreen()", shell, "1onFull()");
+    link(view->rootObject(), "2beginTrip()", shell, "1onBegin()");
+    link(view->rootObject(), "2saveTrip()", shell, "1onSave()");
     link(view->rootObject(), "2readTrip()", shell, "1onTrip()");
   }
   else ihu_log(L"[host] main.qml did not load");

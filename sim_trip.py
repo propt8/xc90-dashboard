@@ -10,13 +10,20 @@ spec.loader.exec_module(sim)
 
 class TripSim(sim.TileSim):
     def q_connect_QObject(self, ret, sender, signal, recv, slot, how, *args):
-        if self.cstr(signal) != b'2readTrip()':
+        name = self.cstr(signal)[1:-2].decode()
+        actions = {'readTrip':'onTrip()', 'beginTrip':'onBegin()', 'saveTrip':'onSave()'}
+        if name not in actions:
             return super().q_connect_QObject(ret,sender,signal,recv,slot,how,*args)
         slots,call = self.slots(recv)
-        assert self.cstr(slot)==b'1onTrip()'
-        self.links['readTrip'] = recv,call,slots['onTrip()']
+        assert self.cstr(slot)==b'1'+actions[name].encode()
+        self.links[name] = recv,call,slots[actions[name]]
         self.w32(ret,1)
         return ret
+
+    def WriteFile(self,h,buf,n,put,*args):
+        if getattr(self,'short_write',False) and 'XC90-test-' in str(getattr(self.handles[h],'name','')):
+            return super().WriteFile(h,buf,n-1,put,*args)
+        return super().WriteFile(h,buf,n,put,*args)
 
     def q_GetInstance_QVICIFCarSignal(self,*args):
         print('TEST: instance')
@@ -31,7 +38,7 @@ class TripSim(sim.TileSim):
         assert obj == 0x7011
         self.reads = getattr(self,'reads',0)+1
         print('TEST: read',self.reads)
-        if self.reads < 3:
+        if self.reads != 3:
             self.wr(output,struct.pack('<10i',0,0,0,0,0,0,43,51,60+self.reads,337))
         else:
             self.wr(output,bytes(12))  # inconsistent record
@@ -39,6 +46,19 @@ class TripSim(sim.TileSim):
 
     def q_setProperty_QObject(self,o,name,v,*args):
         result = super().q_setProperty_QObject(o,name,v,*args)
+        if self.cstr(name) in (b'usbStatus',b'eventLibrary'):
+            key = self.cstr(name).decode()
+            code = struct.unpack('<i',struct.pack('<I',self.props[key]))[0]
+            print('TEST:',key,code)
+            if key=='usbStatus':
+                if code==-1:
+                    (self.root/'UH1').mkdir()
+                    (self.root/'UH2').mkdir()
+                elif code==-2:
+                    (self.root/'UH2').rmdir()
+                    self.short_write=True
+                elif code==-3:
+                    self.short_write=False
         if self.cstr(name)==b'tripStatus':
             code = self.props['tripStatus']
             if code == 1:
