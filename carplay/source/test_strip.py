@@ -1,0 +1,162 @@
+"""Run with PySide6. Exercise the same QML as the head unit, offline."""
+import os
+os.environ.update(QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software")
+from pathlib import Path
+from PySide6.QtCore import QUrl, QPoint, QPointF, Qt
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtQuick import QQuickView, QQuickItem
+from PySide6.QtTest import QTest
+
+here=Path(__file__).resolve().parent
+app=QGuiApplication([])
+view=QQuickView()
+errors=[]
+view.engine().warnings.connect(lambda w:errors.extend(x.toString() for x in w))
+view.setSource(QUrl.fromLocalFile(str(here/'qml/main.qml')))
+root=view.rootObject()
+calls=[]
+root.probe.connect(calls.append)
+view.show()
+def update(**items):
+    for k,v in items.items():
+        assert root.setProperty(k,v),k
+    QTest.qWait(25)
+def item(name):
+    def lookup(o):
+        if o.objectName()==name: return o
+        for c in o.childItems():
+            match=lookup(c)
+            if match: return match
+    result=lookup(root)
+    assert result,name
+    return result
+def click(x,y):
+    QTest.mouseClick(view,Qt.LeftButton,Qt.NoModifier,QPoint(x,y))
+    QTest.qWait(20)
+def check_phone(x,y,u,v):
+    calls.clear()
+    click(x,y)
+    assert calls==[0x1100000+u+1024*v,0x1000000+u+1024*v],calls
+def snap(name):
+    (here/'out').mkdir(exist_ok=True)
+    assert view.grabWindow().save(str(here/'out'/name))
+update(nativeHost=1, activePane=1, full=1, placeX=10, placeY=56, placeWidth=748, placeHeight=856,
+       now=1, running=1, playing=1)
+video=item('carplay')
+def bounds():
+    return (video.x(),video.y(),video.width(),video.height())
+assert bounds()==(0,0,748,484),bounds()
+assert item('cockpit').isVisible() and not item('tripStrip').isVisible()
+# Optional desktop-only image source in place of the phone's decoded texture.
+if os.environ.get("TEST_MAP_PHOTO"):
+    from PySide6.QtQml import QQmlComponent
+    component=QQmlComponent(view.engine())
+    component.setData(b"""import QtQuick 2.0
+Item { anchors.fill: parent; clip: true; property alias photo: image.source
+    Image { id: image; width: 1680; height: 2240; x: -502; y: -629 }
+}""",QUrl())
+    layer=component.create()
+    layer.setParentItem(video)
+    layer.setProperty('photo',QUrl.fromLocalFile(os.environ['TEST_MAP_PHOTO']))
+    update(musicActive=1)
+calls.clear()
+click(694,225)
+click(694,225)
+click(346,840)
+assert calls==[18,19,15],calls
+click(400,580)
+assert item('cockpit').property('tab')==1
+click(530,840)
+assert item('cockpit').property('tab')==2
+assert not item('cockpit').property('current')
+import json,datetime
+utc=datetime.datetime.now(datetime.timezone.utc).replace(minute=0,second=0,microsecond=0)
+def stamp(h): return (utc+datetime.timedelta(hours=h)).strftime('%Y-%m-%d %H:%M:%S')
+data=dict(place=dict(code="vilnius",name="Vilnius"),forecastType="long-term",forecastCreationTimeUtc=stamp(0),
+          forecastTimestamps=[dict(forecastTimeUtc=stamp(h),airTemperature=-2+h,windSpeed=3+h,totalPrecipitation=0.1*h) for h in range(5)])
+update(locationState=1,forecastJson=json.dumps(data))
+assert item('cockpit').property('sky')=='-2°'
+click(540,678)
+assert '6 m/s' in item('dashFooter').property('text')
+snap("weather.png")
+update(forecastJson='{')
+assert item('cockpit').property('sky')=='—'
+update(forecastJson=json.dumps(dict(data,forecastCreationTimeUtc=stamp(-8))))
+assert item('cockpit').property('sky')=='—'
+if os.environ.get("TEST_METEO"):
+    update(forecastJson=Path(os.environ["TEST_METEO"]).read_text())
+    assert item('cockpit').property('sky')!='—'
+    snap("forecast-live.png")
+click(120,580)
+assert calls==[18,19,15] and item("cockpit").property('tab')==0
+QTest.mousePress(view,Qt.LeftButton,Qt.NoModifier,QPoint(450,700))
+QTest.mouseMove(view,QPoint(220,700))
+QTest.mouseRelease(view,Qt.LeftButton,Qt.NoModifier,QPoint(220,700))
+assert item('cockpit').property('tab')==1 and calls==[18,19,15]
+click(105,575)
+calls.clear()
+click(120,840)
+assert calls==[16,13] and item('tripStrip').isVisible() and bounds()==(0,48,748,808),calls
+assert root.property("playing")==1
+click(388,90)
+assert calls==[16,13,12] and item("cockpit").isVisible()
+click(694,121)
+assert bounds()==(0,0,748,832) and calls[-1]==14
+check_phone(757,887,747,807)
+click(380,900)
+assert item("cockpit").isVisible() and calls[-1]==12
+click(320,210)
+assert bounds()==(0,48,748,808) and calls[-1]==13
+assert item('tripStrip').isVisible() and not item('tripDetails').isVisible()
+check_phone(10,104,0,0)
+check_phone(384,508,374,404)
+check_phone(757,911,747,807)
+def shown():
+    return [item('value'+str(i)).property('text') for i in range(3)]
+assert shown()==['—']*3
+update(apsCurrent=32, apsMean=28, apsUnit=0, tripSync=3, tripCount=1, tripRange=340)
+assert shown()[0]!='3,2', 'raw fuel must not be interpreted as litres'
+assert item("unit0").property("text")=="km" and shown()[0]=="Liko 340"
+update(rangeMiles=1)
+assert item("unit0").property("text")=="mi"
+update(rangeMiles=0,tripRange=-1)
+assert shown()[0]=="—" and item("unit0").property("text")=="l/100 km"
+update(tripRange=340)
+snap('no-units.png')
+update(fuelTenths=32, useTenths=184, regenTenths=21)
+assert shown()==['3,2','18,4','+2,1']
+assert item('unit0').property('text')=='l/100 km'
+assert view.grabWindow().copy(10,56,748,48).save(str(here/'out/strip-fixture.png'))
+click(388,90)
+assert view.grabWindow().copy(10,56,748,856).save(str(here/"out/dash-fixture.png"))
+calls.clear()
+click(383,701)
+assert item('tripDetails').isVisible() and calls==[11],calls
+assert not video.isVisible() and root.property('playing')==1
+click(300,600)
+assert calls==[11],calls
+assert '340' in item('rangeText').property('text')
+assert '32' in item('rawText').property('text')
+assert '1/12' in item('syncText').property('text')
+snap('details-fixture.png')
+click(720,80)
+assert calls==[11,12] and video.isVisible()
+update(fuelTenths=0, useTenths=0, regenTenths=0)
+assert shown()==['0,0']*3
+update(fuelTenths=-1,useTenths=-1,regenTenths=-1,tripRange=-1)
+assert shown()==['—']*3
+click(687,846)
+assert item('cockpit').property('tab')==3
+click(110,735)
+assert item('tripDetails').isVisible()
+update(playing=0, now=0)
+assert not item('tripStrip').isVisible() and not item('tripDetails').isVisible()
+update(now=1, playing=1,placeHeight=452,placeWidth=374)
+assert video.isVisible() and bounds()==(0,0,374,256),bounds()
+click(216,207)
+assert video.height()==404 and video.y()==48
+check_phone(197,306,375,405)
+update(full=0)
+assert not item('tripStrip').isVisible()
+assert not errors,errors
+print('PASS: geometry, boundaries, scaled touch, toggles, disconnect, unavailable data, units and status')

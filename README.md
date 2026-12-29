@@ -1,5 +1,17 @@
 # XC90 Dashboard • T8
 
+## „SensusCarPlay“ su XC90 skydeliu · 1.0.13-xc90.3 · IHU 3.2
+
+Automobiliui stovint atnaujink **Homebrew → Repositories → ↻**. Skiltyje **Apps** susirask **SensusCarPlay**. Jei įdiegta iš kitos saugyklos, paspausk **From …** po programėlės aprašu ir pasirink **propt8/xc90-dashboard**. Prieš patvirtindamas patikrink versiją **1.0.13-xc90.3**. Ši versija pakeičia anksčiau įdiegtą „SensusCarPlay“ tuo pačiu ID 0x000000E9. Atskira „XC90 Dashboard“ programėlė lieka nepakeista.
+
+Bakstelėjus **Kas groja** telefonui siunčiama užklausa atverti grotuvą. Dešinėje yra atskiras paleidimo ir pauzės mygtukas. Viršutinė rodmenų juostelė grąžina į skydelį. Programėlė tikrinta kompiuteryje, dar neišbandyta automobilyje. Dainos pavadinimo pačioje kortelėje nėra. Kol sąnaudų vienetai nepatvirtinti, rodomas likęs nuvažiuoti atstumas arba brūkšniai.
+
+**Privatumas.** Ši asmeninė versija automatiškai siunčia kelionės ir kuro rodmenis į viešą „webhook.cool“ dėžutę. Jos adresas yra pakete. Kiti gali skaityti ir siųsti įrašus. Orų prognozei į „meteo.lt“ siunčiamas artimiausios vietovės kodas. GPS koordinačių ir muzikos įrašų žurnale nėra.
+
+[Veikimas ir bandymai](carplay/source/XC90.md) · [Šios versijos kodas](carplay/source) · [Pradinis projektas](https://github.com/klusekP/SensusCarPlay)
+
+## Atskira „XC90 Dashboard“ programėlė
+
 **0.9.1-beta · asmeninis paketas · IHU 3.2**
 
 **Privatumas.** Šiam automobiliui paruoštas viešas paketas, matomame lange automatiškai siunčiantis duomenis į iš anksto nurodytą viešą „webhook.cool“ dėžutę. Adresą galima perskaityti pakete. Kiti gali matyti ir siųsti pranešimus. Nenaudok šio paketo svetimame automobilyje. Norėdamas naudoti savo adresą arba visai nesiųsti duomenų, susikompiliuok atskirą kopiją.
