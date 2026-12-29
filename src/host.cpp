@@ -85,34 +85,15 @@ static void describe(bool collapsed)
 
 /* ---- the object that gets Qt's signals ---- */
 
-/* Qt 5.1 moc layout, nine no-argument slots and one int slot. */
-#define NAMES "TileShell\0onWill\0\0onDid\0onFrame\0onFull\0onTrip\0onBegin\0onSave\0onPair\0onUpload\0onEnd"
-#define ENTRY(i, at, n) { -1, n, 0, 12 * 16 - i * 16 + at }
-static const struct { QByteArrayData d[12]; char s[sizeof NAMES]; } tile_strings = {
-  { ENTRY(0, 0, 9),
-    ENTRY(1, 10, 6),
-    ENTRY(2, 17, 0),
-    ENTRY(3, 18, 5),
-    ENTRY(4, 24, 7),
-    ENTRY(5, 32, 6),
-    ENTRY(6, 39, 6),
-    ENTRY(7, 46, 7),
-    ENTRY(8, 54, 6),
-    ENTRY(9, 61, 6),
-    ENTRY(10, 68, 8), ENTRY(11, 77, 5) }, NAMES };
+/* Qt 5.1 moc layout. The only control asks for the larger view. */
+#define NAMES "TileShell\0onWill\0\0onDid\0onFrame\0onFull"
+#define ENTRY(i, at, n) { -1, n, 0, 6 * 16 - i * 16 + at }
+static const struct { QByteArrayData d[6]; char s[sizeof NAMES]; } tile_strings = {
+  { ENTRY(0,0,9), ENTRY(1,10,6), ENTRY(2,17,0), ENTRY(3,18,5), ENTRY(4,24,7), ENTRY(5,32,6) }, NAMES };
 static const unsigned tile_data[] = {
-  7, 0, 0, 0, 10, 14, 0, 0, 0, 0, 0, 0, 0, 0,
-  1, 0, 64, 2, 0x0a,
-  3, 0, 65, 2, 0x0a,
-  4, 0, 66, 2, 0x0a,
-  5, 0, 67, 2, 0x0a,
-  6, 0, 68, 2, 0x0a,
-  7, 0, 69, 2, 0x0a,
-  8, 0, 70, 2, 0x0a,
-  9, 1, 71, 2, 0x0a,
-  10, 0, 74, 2, 0x0a,
-  11, 0, 75, 2, 0x0a,
-  43, 43, 43, 43, 43, 43, 43, 43, 2, 2, 43, 43, 0 };
+  7, 0, 0, 0, 4, 14, 0, 0, 0, 0, 0, 0, 0, 0,
+  1, 0, 34, 2, 0x0a, 3, 0, 35, 2, 0x0a, 4, 0, 36, 2, 0x0a, 5, 0, 37, 2, 0x0a,
+  43, 43, 43, 43, 0 };
 static void tile_metacall(QObject *o, QMetaObject::Call c, int id, void **a);
 extern const QMetaObject *const object_meta __asm__("__imp_?staticMetaObject@QObject@@2UQMetaObject@@B");
 static QMetaObject tile_meta = { 0, &tile_strings, tile_data, tile_metacall, 0, 0 };
@@ -126,7 +107,7 @@ public:
   int qt_metacall(QMetaObject::Call c, int id, void **a) override
   {
     id = QObject::qt_metacall(c, id, a);
-    if (id >= 0 && c == QMetaObject::InvokeMetaMethod) { if (id < 10) tile_metacall(this, c, id, a); id -= 10; }
+    if (id >= 0 && c == QMetaObject::InvokeMetaMethod) { if (id < 4) tile_metacall(this, c, id, a); id -= 4; }
     return id;
   }
 
@@ -137,55 +118,61 @@ public:
   void onFrame() { if (!frames++) ihu_log(L"[host] first frame"); }
   void onFull() { ihu_log(L"[host] asking for full screen"); if (sysui) ivi.full_screen(sysui); }
 
-  void restoreTarget() {
-    hook::restore(g_base);
-    // Qt 5.1 host exposes integer variants only. Include the character index
-    // so consecutive identical letters still raise property change events.
-    for(unsigned i=0;i<hook::pos;i++)
-      set("restoredChar",int((i+1)*256+hook::label[i]));
-    syncUi();
-  }
-  void syncUi() {
-    set("syncPreference",hook::preference);
-    set("syncError",hook::error); set("syncState",hook::state);
-  }
-  void onPair(int c) {
-    if (shown && !changing && last.state==FULL) { hook::edit(c); if (c==0 || c==1) syncUi(); }
-  }
-  void onUpload() {
-    if (shown && !changing && last.state==FULL) { hook::upload(); syncUi(); }
-  }
-  void onBegin() {
-    if(hook::state==hook::SENT || hook::state==hook::FAILED) { hook::state=hook::ENABLED; hook::error=0; syncUi(); }
-    if (shown && !changing && last.state == FULL) { trip::start(); set("eventLibrary",testlog::begin()); }
-  }
-  void onSave() {
-    if (shown && !changing && last.state == FULL) set("usbStatus",testlog::save());
-  }
-  void onTrip() {
-    if (!shown || changing || last.state != FULL) { set("tripStatus",-5); return; }
-    trip::Record r = {};
-    trip::Extra extra = {};
-    int result = trip::sample(r,extra);
-    testlog::record(result,r,extra);
-    if(result!=1 || testlog::count>=12) trip::stop();
-    if (result == 1) {
-      publishRange(r);
-      set("rawFuel", r.currentFuel);
-      set("rawMean", r.averageFuel);
-      set("rawSpeed", r.averageSpeed);
-      set("rawRange", r.range);
-      set("fuelUnit", r.fuelUnit);
-      set("speedUnit", r.speedUnit);
-      set("rangeUnit", r.distanceUnit);
-      set("extraMask", (int)extra.mask);
-      set("extensionStatus",extra.extensionStatus);
-      set("motionStatus",extra.motionStatus);
-      for(int i=0;i<trip::FIELDS;++i) set(trip::names[i],extra.has(i)?extra.values[i]:0);
+  // The host drives both tile and full screen. Repainting or expanding must
+  // not restart sampling or upload the same group a second time.
+  bool active=false, waiting=false, firstPost=false;
+  DWORD lastSample=0;
+  unsigned generation=0, outgoing=0;
+  void publishStatus() {
+    if(outgoing==generation) {
+      set("syncError",hook::error);
+      set("syncState",hook::state);
     }
-    set("tripStatus",result);
   }
-
+  void sendPending() {
+    if(!waiting || hook::state==hook::SENDING) return;
+    waiting=false;
+    outgoing=generation;
+    set("sendingCount",int(testlog::count));
+    hook::upload();
+    publishStatus();
+  }
+  void measure() {
+    DWORD now=GetTickCount();
+    if(!active) {
+      ++generation;
+      active=true;
+      firstPost=false;
+      waiting=false;
+      set("sendingCount",0);
+      set("syncError",0);
+      set("syncState",0);
+      trip::start();
+      testlog::begin();
+    } else if(now-lastSample<1000) return;
+    lastSample=now;
+    trip::Record r={};
+    trip::Extra extra={};
+    int status=trip::sample(r,extra);
+    set("distanceUnit",r.distanceUnit);
+    set("distanceLeft",status==1 && r.range>=0 && r.range<10000 &&
+        (r.distanceUnit==0 || r.distanceUnit==1) ? r.range : -1);
+    set("rawFuel",status==1 && extra.values[trip::FUEL_STATE]==1 ? r.currentFuel : -1);
+    set("rawMean",status==1 && extra.values[trip::MEAN_FUEL_STATE]==1 ? r.averageFuel : -1);
+    set("fuelUnit",status==1 ? r.fuelUnit : -1);
+    set("speed",status==1 && extra.has(trip::EST_SPEED) ? extra.values[trip::EST_SPEED] : -1);
+    set("meanSpeed",status==1 && extra.has(trip::EST_MEAN_X10) ? extra.values[trip::EST_MEAN_X10] : -1);
+    set("peak",status==1 && extra.has(trip::EST_PEAK) ? extra.values[trip::EST_PEAK] : -1);
+    set("reading",status);
+    // One immediate report, then the complete 12-sample window. No continuous
+    // telemetry uploads. While the worker runs it owns a copy of the HTTP body.
+    if(testlog::count<12) {
+      testlog::record(status,r,extra);
+      set("readings",int(testlog::count));
+      if(!firstPost || testlog::count==12) waiting=true;
+      firstPost=true;
+    }
+  }
   void begin()
   {
     if (sysui) look();
@@ -201,7 +188,7 @@ protected:
     if (hook::state && beats%5==0) {
       int old=hook::state;
       hook::tick();
-      if(old!=hook::state) syncUi();
+      if(old!=hook::state && active) publishStatus();
     }
     if (settle > 0) {                                    /* the unit may settle the place a little after its signal */
       settle--;
@@ -213,7 +200,10 @@ protected:
         if (blank < 500) settle = SETTLE;
       }
     }
-    if(shown && !changing && beats%250==0 && !__atomic_load_n(&trip::listening,__ATOMIC_ACQUIRE)) refreshRange();
+    if(sysui && shown && frames && !changing && (last.state==TILE || last.state==FULL)) {
+      measure();
+      sendPending();
+    }
     if (beats % 50 == 0) guard_beat();
   }
 
@@ -236,17 +226,6 @@ private:
     put(l);
   }
 
-  // Only the distance-to-empty field is published to the overview. No
-  // subscriptions, log writes or uploads from this path.
-  void refreshRange() {
-    trip::Record r={};
-    if(trip::snapshot(r)==1) publishRange(r);
-    else set("distanceLeft",-1);
-  }
-  void publishRange(const trip::Record &r) {
-    set("distanceUnit",r.distanceUnit);
-    set("distanceLeft",r.range>=0 && r.range<10000 && (r.distanceUnit==0 || r.distanceUnit==1) ? r.range : -1);
-  }
   void put(const Layout &l)
   {
     bool visible = (l.state == TILE || l.state == FULL) && l.w > 0 && l.h > 0;
@@ -267,13 +246,19 @@ private:
         set("full", l.state == FULL);
       }
     }
-    if (!visible || l.state!=FULL) trip::stop();
+    if(!visible && active) {
+      trip::stop();
+      active=waiting=false;
+      set("reading",0);
+      set("readings",0);
+      set("syncState",0);
+    }
     if (visible == shown) return;
     shown = visible;
     ihu_log(shown ? L"[host] shown" : L"[host] hidden");
     if (!shown) { set("distanceLeft",-1); set("full",0); view->as<QWindow>()->hide(); return; }
     view->as<QWindow>()->show();
-    if (!changing) refreshRange();
+
   }
 
   QQuickView *view;
@@ -294,12 +279,6 @@ static void tile_metacall(QObject *o, QMetaObject::Call c, int id, void **a)
     case 1: t->onDid(); break;
     case 2: t->onFrame(); break;
     case 3: t->onFull(); break;
-    case 4: t->onTrip(); break;
-    case 5: t->onBegin(); break;
-    case 6: t->onSave(); break;
-    case 7: if (a && a[1]) t->onPair(*(int*)a[1]); break;
-    case 8: t->onUpload(); break;
-    case 9: trip::stop(); break;
   }
 }
 
@@ -386,14 +365,7 @@ extern "C" int ihu_main(void)
   wsprintfW(path, L"%sqml\\main.qml", g_dir);
   view->setSource(QUrl::fromLocalFile(text(path)));
   if (view->rootObject()) {
-    shell->restoreTarget();
     link(view->rootObject(), "2wantsFullScreen()", shell, "1onFull()");
-    link(view->rootObject(), "2hookKey(int)", shell, "1onPair(int)");
-    link(view->rootObject(), "2uploadTrip()", shell, "1onUpload()");
-    link(view->rootObject(), "2beginTrip()", shell, "1onBegin()");
-    link(view->rootObject(), "2saveTrip()", shell, "1onSave()");
-    link(view->rootObject(), "2endTrip()", shell, "1onEnd()");
-    link(view->rootObject(), "2readTrip()", shell, "1onTrip()");
   }
   else ihu_log(L"[host] main.qml did not load");
   shell->begin();

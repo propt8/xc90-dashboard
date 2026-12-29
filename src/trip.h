@@ -90,6 +90,7 @@ static void derive(const Record &r, Extra &e) {
     int speed=e.values[SPEED];
     if(speed>=0 && speed<360) {
       e.put(EST_SPEED,speed);
+      if(speedCount>=500000) { speedCount/=2; speedSum/=2; }
       ++speedCount;
       speedSum+=speed;
       if(speed>peak) peak=speed;

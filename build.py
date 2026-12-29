@@ -1,7 +1,7 @@
 """Build from two external, pinned source trees. See README.md."""
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
-import sys, subprocess, shutil, tempfile, json, re
+import sys, subprocess, shutil, tempfile, json, re, os
 from PIL import Image, ImageDraw
 
 root = Path(__file__).resolve().parent
@@ -40,6 +40,10 @@ def write_version_files():
 
 def build(out):
     write_version_files()
+    # A local source build never transmits without an explicitly selected receiver.
+    receiver = os.environ.get("XC90_INBOX", "")
+    if receiver and not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", receiver):
+        raise ValueError("Invalid webhook.cool subdomain")
     t = tc.Ihu(str(sdk), str(out))
     t.imports('coredll', [sdk / 'spec/coredll.spec'])
     t.cxx_imports('qt', shared / 'qt.imports')
@@ -57,6 +61,8 @@ def build(out):
         obj = str(out/(src.stem+'.o'))
         flags = [] if src.suffix == '.s' else t.cflags + (tls if src.name in ('roots.c','https.c') else [])
         cpp = src.suffix == '.cpp'
+        if cpp:
+            flags = [*flags, '-DXC90_INBOX="' + receiver + '"']
         run(*(t.cxx if cpp else t.cc),*flags,*(t.cxxflags if cpp else []),'-I',shared,'-c',src,'-o',obj)
         objs.append(obj)
     pkg = out / 'pkg'
