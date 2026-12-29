@@ -4,6 +4,12 @@ Lietuviška kelionės sąnaudų ir kainos skaičiuoklė „Volvo Sensus“ siste
 
 **Duomenis įvedi pats.** Programėlė neskaito automobilio signalų. „Kelionė“, „7 dienos“ ir „30 dienų“ rodo pavyzdžius, pažymėtus DEMO. Įvesti skaičiai ir tarifai lieka atmintyje tik tol, kol veikia programėlės procesas. Nėra tinklo užklausų ar fono tarnybos.
 
+| Sąnaudos | Kainos | Įvestis |
+|---|---|---|
+| ![Sąnaudos](images/overview.png) | ![Kainos](images/prices.png) | ![Įvestis](images/manual.png) |
+
+Ekranai užfiksuoti per „Qt“ testą kompiuteryje. ARM paketas vietiniame „Linux“ simuliatoriuje išbandytas su „Cortex-A9“ ir „Cortex-A15“. Diegimo automobilyje šis bandymas nepatvirtina.
+
 ## Diegimas
 
 Neoficiali programinė įranga gali sutrikdyti multimedijos veikimą. Bandyk pastatęs automobilį. Palik automatinį paleidimą išjungtą.
@@ -18,6 +24,10 @@ Neoficiali programinė įranga gali sutrikdyti multimedijos veikimą. Bandyk pas
 Pasirink **Įvesti**. Paliesk lauką, tada skaičius. Įrašyk vienos kelionės atstumą kilometrais, elektros kiekį kWh ir benzino kiekį litrais. Jei vieno energijos šaltinio nenaudojai, įrašyk 0. Spausk **Skaičiuoti**. Savo rezultatą vėl rasi pasirinkęs **Mano**.
 
 Skiltyje **Kainos** pliusas ir minusas keičia tarifą vienu centu. Pradinės kainos yra pavyzdinės. Elektros ir benzino kiekiai dauginami iš tarifų, sudedami ir perskaičiuojami 100 kilometrų. Rodomos sumos apvalinamos atskirai. Įkrovimo nuostoliai papildomai neskaičiuojami. Įvedus iš tinklo paimtą energiją jie jau įtraukti.
+
+## Peržiūra kompiuteryje
+
+Įdiegus „PySide6-Essentials“, komanda `python preview.py` atidaro tą pačią QML sąsają kaip automobilio pakete. Bakstelėjimus atstoja pelės paspaudimai.
 
 ## Build and tests
 

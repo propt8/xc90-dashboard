@@ -68,3 +68,28 @@ check('period',0)
 tap(640,148)
 check('period',3)
 print('OK: tile, overview, prices, manual input, 100 km / 18.2 kWh / 0 L, saved trip')
+# Re-enter a petrol-only journey, then adjust prices and return to it.
+tap(624,805)
+tap(330,195)
+for _ in range(4):
+    tap(587,566)
+tap(335,566)
+tap(620,195)
+tap(345,316)
+tap(324,682)
+check('period',3)
+assert abs(root.property('cost')-3.10)<0.000001
+tap(344,815)
+tap(90,441)
+check('fuelRate',154)
+assert abs(root.property('cost')-3.08)<0.000001
+tap(117,805)
+tap(625,807)
+tap(126,185)
+for _ in range(3):
+    tap(587,566)
+tap(336,566)
+tap(330,680)
+check('page',2)
+check('valid',False)
+print('OK: petrol-only journey, price change, rejection of zero distance')
