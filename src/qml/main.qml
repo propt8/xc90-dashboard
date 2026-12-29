@@ -9,6 +9,10 @@ Item {
     property int banner: 0
     property int full: 0
     signal wantsFullScreen()
+    signal hookKey(int c)
+    signal uploadTrip()
+    property int syncState: 0
+    property int syncError: 0
     signal beginTrip()
     signal readTrip()
     signal saveTrip()

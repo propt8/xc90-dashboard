@@ -1,15 +1,24 @@
 # XC90 Dashboard • T8
 
-**0.4.0-beta · IHU 3.2** – lietuviška kelionės sąnaudų skaičiuoklė su kelionės kompiuterio testu ir CSV eksportu į USB. Šios versijos dar nebandėme automobilyje.
+**0.5.0-beta · IHU 3.2** – kelionės sąnaudų skaičiuoklė su pasirinktinai įjungiamu JSON siuntimu į „webhook.cool“ ir CSV eksportu į USB. Šios versijos dar nebandėme automobilyje.
 
 ## Kaip atnaujinti ir patikrinti
 
 1. Pastatyk automobilį. „Homebrew“ pasirink **Repositories → ↻**, tada **Apps → XC90 Dashboard → Update**. Automatinį paleidimą palik išjungtą.
-2. Atidaryk **XC90 Dashboard → Visas ekranas → Testas → Pradėti testą**. Perjungus programėles „SensusCarPlay“ muzika gali nutrūkti.
-3. Sulauk **Baigta 12 / 12** arba klaidos kodo. Skaičius gali palyginti su gamyklinio kelionės kompiuterio rodmenimis. Grįžus į kitą skiltį ar užvėrus langą vykstantis bandymas nutraukiamas.
+2. Atidaryk **XC90 Dashboard → Visas ekranas → Testas**. Perjungus programėles „SensusCarPlay“ muzika gali nutrūkti.
+3. Jei nori siųsti internetu, telefone atverk [webhook.cool](https://webhook.cool/) ir palik tą puslapį atidarytą. Automobilyje spausk **Nustatyti**, įvesk sugeneruoto adreso dalį iki `.webhook.cool`, patikrink adresą ir spausk **Įjungti**. Ryšio su internetu reikia pačiam automobiliui. Įvedus adresą ankstesnis testas automatiškai neišsiunčiamas.
+4. Spausk **Pradėti testą**. Sulauk **Baigta 12 / 12** arba klaidos kodo. Skaičius gali palyginti su gamyklinio kelionės kompiuterio rodmenimis. Grįžus į kitą skiltį ar užvėrus langą vykstantis bandymas nutraukiamas.
+5. Įjungus siuntimą, po 12 nuskaitymų arba E1–E4 klaidos programa vieną kartą išsiunčia JSON į tavo pasirinktą adresą. Sustabdžius testą ranka ar paslėpus langą iki testo pabaigos, automatiškai nesiunčia. Mygtuku **Siųsti** gali nusiųsti turimus įrašus arba pakartoti nepavykusį siuntimą. **Išjungti** išvalo adresą. Jis galioja iki programėlės proceso pabaigos.
+6. Norėdamas išsaugoti rezultatą, prieš kartodamas testą prijunk vieną USB atmintuką ir spausk **Žurnalas į USB**. Tinka ir sustabdytas bandymas, jei gautas bent vienas įrašas. Net jei pirmas nuskaitymas nepavyko (E1–E4), gali išsaugoti klaidą. Palauk, kol bus parodytas failo pavadinimas. Jei nepavyko, gali bandyti išsaugoti dar kartą.
+7. Atmintuko pagrindiniame kataloge ieškok **XC90-test-1.csv** arba kito ekrane parodyto numerio. Programa naudoja pirmą laisvą numerį nuo 1 iki 99. Esamų failų neperrašo. Jeigu atmintuke paliktas „Homebrew“ diegimo failas, nekartok diegimo.
 
-4. Norėdamas išsaugoti rezultatą, prieš kartodamas testą prijunk vieną USB atmintuką ir spausk **Žurnalas į USB**. Tinka ir sustabdytas bandymas, jei gautas bent vienas įrašas. Net jei pirmas nuskaitymas nepavyko (E1–E4), gali išsaugoti klaidą. Palauk, kol bus parodytas failo pavadinimas. Jei nepavyko, gali bandyti išsaugoti dar kartą.
-5. Atmintuko pagrindiniame kataloge ieškok **XC90-test-1.csv** arba kito ekrane parodyto numerio. Programa naudoja pirmą laisvą numerį nuo 1 iki 99. Esamų failų neperrašo. Jeigu atmintuke paliktas „Homebrew“ diegimo failas, nekartok diegimo.
+### Siuntimas ir privatumas
+
+Numatytoji būsena – išjungta. Įjungus siuntimą, gavėjas yra trečiosios šalies paslauga [webhook.cool](https://webhook.cool/). Naudok tik savo adresą ir neskelbk jo viešai. Paslauga nurodo, kad po 7 dienų neaktyvumo duomenys pašalinami. Gavėjas matys ryšio IP adresą. Ši paslauga tinka trumpam bandymui. Automobilio VIN, GPS koordinačių, telefono ir naudotojo įvestų duomenų į JSON nededame.
+
+JSON yra versija, bibliotekos ir skaitiklių būsenos bei iki 12 įrašų masyvas `samples`. Laukai atitinka CSV reikšmes. Kai nuskaityti nepavyksta, įraše yra tik nuo bandymo pradžios praėjusios milisekundės ir klaidos kodas.
+
+Programa prašo „Sensus“ leidimo prisijungti prie vieno HTTPS adreso. Ji nekeičia ugniasienės taisyklių, tikrina TLS sertifikatą ir neperadresuoja užklausos. „Žurnalas išsiųstas“ reiškia HTTP 2xx atsakymą. Pranešimą pasitikrink telefone. Kol vyksta siuntimas, jo atšaukti negalima. Jei „Sensus“ neleidžia ryšio, išlieka galimybė įrašyti į USB.
 
 ### Ką rodo energijos patikra
 
@@ -19,9 +28,9 @@ Programa vieną kartą patikrina, ar matomas failas `\Windows\NDeviceLib.dll`. J
 
 ### Žurnalas
 
-CSV faile yra versija, eilės numeris, nuo testo pradžios praėjusios milisekundės, nuskaitymo būsena (1 reiškia sėkmę, neigiamas kodas atitinka klaidą), keturios neapdorotos reikšmės, trys vienetų kodai ir bibliotekos bei energijos nuskaitymo būsenos. Jei nuskaitymas nepavyko, reikšmių ir vienetų laukeliai tušti. Nutraukus testą CSV liks tik atlikti nuskaitymai. VIN, koordinatės ir telefono duomenys nerenkami. Niekas automatiškai nesiunčiama. Naujas testas arba proceso uždarymas išvalo ankstesnį rezultatą iš programėlės atminties.
+CSV faile yra versija, eilės numeris, nuo testo pradžios praėjusios milisekundės, nuskaitymo būsena (1 reiškia sėkmę, neigiamas kodas atitinka klaidą), keturios neapdorotos reikšmės, trys vienetų kodai ir bibliotekos bei energijos nuskaitymo būsenos. Jei nuskaitymas nepavyko, reikšmių ir vienetų laukeliai tušti. Nutraukus testą CSV liks tik atlikti nuskaitymai. VIN, koordinatės ir telefono duomenys nerenkami. Naujas testas arba proceso uždarymas išvalo ankstesnį rezultatą iš programėlės atminties.
 
-Tik šio testo metu programa maždaug kas sekundę skaito vietinės [„Sensus“ programėlių sąsajos](https://github.com/Enzo-Amorim/sensus-apps/blob/c2caa65fd00b131f2f39a9b35ae6d936d5221409/dash/host/car.c) pateiktą įrašą. Ji nesiunčia užklausų automobilio valdymo blokams, nekeičia automobilio nustatymų ir neįrašo rodmenų į automobilio diską. Nėra tinklo užklausų ar fono tarnybos.
+Tik šio testo metu programa maždaug kas sekundę skaito vietinės [„Sensus“ programėlių sąsajos](https://github.com/Enzo-Amorim/sensus-apps/blob/c2caa65fd00b131f2f39a9b35ae6d936d5221409/dash/host/car.c) pateiktą įrašą. Ji nesiunčia užklausų automobilio valdymo blokams, nekeičia automobilio nustatymų ir neįrašo rodmenų į automobilio diską. Fono tarnybos nėra.
 
 Kuro ir greičio reikšmės rodomos tokios, kokios gautos, šalia pateiktas vieneto kodas. Mastelis nepatvirtintas. „0 ?“ gali reikšti nulį arba trūkstamą reikšmę. Brūkšnys reiškia, kad rodmens nėra arba jis už numatytų ribų. 12 nuskaitymų dar negarantuoja, kad automobilis pateikė 12 naujų matavimų. Likęs nuotolis yra prognozė. Šis įrašas nepateikia nuvažiuoto atstumo, baterijos įkrovos, galios, kWh ar rekuperacijos.
 
@@ -69,6 +78,7 @@ python -m pip install ziglang==0.17.1 pillow PySide6-Essentials unicorn==2.1.4 g
 python build.py ../SPAppstore ../sensus-slint
 xvfb-run -a python test_native.py ../sensus-slint
 python test_ui.py
+c++ -std=c++17 test_webhook.cpp -o build/webhook-test && build/webhook-test
 python ../SPAppstore/tools/repo-tool.py check .
 ```
 

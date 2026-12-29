@@ -28,25 +28,31 @@ static void record(int status, const trip::Record &r) {
   if (status == 1) s.trip = r;
 }
 
-static bool writeCsv(HANDLE file) {
+static unsigned formatCsv(char (&buf)[4096]) {
   const char header[] = "version,sample,elapsed_ms,status,current_fuel_raw,avg_fuel_raw,avg_speed_raw,range_raw,fuel_unit,speed_unit,range_unit,ndevicelib_file,af85_status,af86_status\r\n";
-  DWORD put;
-  if (!WriteFile(file,header,sizeof header-1,&put,0) || put != sizeof header-1) return false;
+  unsigned used=sizeof header-1;
+  memcpy(buf,header,used);
   for (unsigned i=0; i<count; ++i) {
     wchar_t line[256];
     const Sample &s = rows[i];
-    int n = wsprintfW(line,L"0.4.0-beta,%u,%u,%d,",i+1,s.ms,s.status);
+    int n = wsprintfW(line,L"0.5.0-beta,%u,%u,%d,",i+1,s.ms,s.status);
     if (s.status == 1) {
       const trip::Record &r = s.trip;
       n += wsprintfW(line+n,L"%d,%d,%d,%d,%d,%d,%d,",r.currentFuel,r.averageFuel,r.averageSpeed,
                     r.range,r.fuelUnit,r.speedUnit,r.distanceUnit);
     } else n += wsprintfW(line+n,L",,,,,,,");
     n += wsprintfW(line+n,L"%s,no_reader,no_reader\r\n",library==1 ? L"visible" : L"not_visible");
-    char bytes[256];
-    for (int j=0; j<n; ++j) bytes[j] = (char)line[j];
-    if (!WriteFile(file,bytes,n,&put,0) || put != (DWORD)n) return false;
+    if (n<=0 || used+n>=sizeof buf) return 0;
+    for (int j=0; j<n; ++j) buf[used++]=(char)line[j];
   }
-  return FlushFileBuffers(file) != 0;
+  buf[used]=0;
+  return used;
+}
+static bool writeCsv(HANDLE file) {
+  char buf[4096];
+  unsigned n=formatCsv(buf);
+  DWORD put;
+  return n && WriteFile(file,buf,n,&put,0) && put==n && FlushFileBuffers(file);
 }
 
 // Allow exactly one mounted UH<number> volume. CREATE_NEW never replaces a file.

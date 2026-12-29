@@ -1,5 +1,6 @@
 """Build from two external, pinned source trees. See README.md."""
 from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
 import sys, subprocess, shutil, tempfile, json
 from PIL import Image, ImageDraw
 
@@ -27,10 +28,19 @@ def build(out):
     t = tc.Ihu(str(sdk), str(out))
     t.imports('coredll', [sdk / 'spec/coredll.spec'])
     t.cxx_imports('qt', shared / 'qt.imports')
-    objs = []
-    for src in [root/'src/host.cpp',shared/'rt64.c',sdk/'crt/crt0.c',sdk/'crt/ihulib.c',sdk/'crt/entry.s']:
+    br = slint/'third_party/bearssl'
+    tls = ['-isystem',shared/'net/libc','-I',br/'inc','-I',br/'src',
+           '-DBR_USE_WIN32_RAND=0','-DBR_USE_WIN32_TIME=0','-DBR_USE_UNIX_TIME=0',
+           '-DBR_USE_URANDOM=0','-DBR_USE_GETENTROPY=0','-DBR_LE_UNALIGNED=0','-DBR_BE_UNALIGNED=0']
+    def crypto(src):
+        obj = str(out/('_'.join(src.relative_to(br).parts)+'.o'))
+        run(*t.cc,*t.cflags,*tls,'-w','-c',src,'-o',obj)
+        return obj
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        objs = list(pool.map(crypto, sorted((br/'src').rglob('*.c'))))
+    for src in [root/'src/host.cpp',root/'src/https.c',shared/'net/roots.c',shared/'rt64.c',sdk/'crt/crt0.c',sdk/'crt/ihulib.c',sdk/'crt/entry.s']:
         obj = str(out/(src.stem+'.o'))
-        flags = [] if src.suffix == '.s' else t.cflags
+        flags = [] if src.suffix == '.s' else t.cflags + (tls if src.name in ('roots.c','https.c') else [])
         cpp = src.suffix == '.cpp'
         run(*(t.cxx if cpp else t.cc),*flags,*(t.cxxflags if cpp else []),'-I',shared,'-c',src,'-o',obj)
         objs.append(obj)

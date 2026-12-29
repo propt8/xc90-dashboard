@@ -8,6 +8,7 @@
 #include "qt51.h"
 #include "trip.h"
 #include "testlog.h"
+#include "sync.h"
 enum { SCREEN_W = 768, SCREEN_H = 1024 };
 
 void operator delete(void *) noexcept {}                 /* Qt objects here live as long as the process */
@@ -84,17 +85,33 @@ static void describe(bool collapsed)
 
 /* ---- the object that gets Qt's signals ---- */
 
-/* Qt 5.1 moc layout, seven slots with no arguments. */
-#define NAMES "TileShell\0onWill\0\0onDid\0onFrame\0onFull\0onTrip\0onBegin\0onSave"
-#define ENTRY(i, at, n) { -1, n, 0, 9 * 16 - i * 16 + at }
-static const struct { QByteArrayData d[9]; char s[sizeof NAMES]; } tile_strings = {
-  { ENTRY(0, 0, 9), ENTRY(1, 10, 6), ENTRY(2, 17, 0), ENTRY(3, 18, 5), ENTRY(4, 24, 7),
-    ENTRY(5, 32, 6), ENTRY(6, 39, 6), ENTRY(7, 46, 7), ENTRY(8, 54, 6) }, NAMES };
+/* Qt 5.1 moc layout, eight no-argument slots and one int slot. */
+#define NAMES "TileShell\0onWill\0\0onDid\0onFrame\0onFull\0onTrip\0onBegin\0onSave\0onPair\0onUpload"
+#define ENTRY(i, at, n) { -1, n, 0, 11 * 16 - i * 16 + at }
+static const struct { QByteArrayData d[11]; char s[sizeof NAMES]; } tile_strings = {
+  { ENTRY(0, 0, 9),
+    ENTRY(1, 10, 6),
+    ENTRY(2, 17, 0),
+    ENTRY(3, 18, 5),
+    ENTRY(4, 24, 7),
+    ENTRY(5, 32, 6),
+    ENTRY(6, 39, 6),
+    ENTRY(7, 46, 7),
+    ENTRY(8, 54, 6),
+    ENTRY(9, 61, 6),
+    ENTRY(10, 68, 8) }, NAMES };
 static const unsigned tile_data[] = {
-  7, 0, 0, 0, 7, 14, 0, 0, 0, 0, 0, 0, 0, 0,
-  1, 0, 49, 2, 0x0a,  3, 0, 50, 2, 0x0a,  4, 0, 51, 2, 0x0a,  5, 0, 52, 2, 0x0a,
-  6, 0, 53, 2, 0x0a,  7, 0, 54, 2, 0x0a,  8, 0, 55, 2, 0x0a,
-  43, 43, 43, 43, 43, 43, 43, 0 };
+  7, 0, 0, 0, 9, 14, 0, 0, 0, 0, 0, 0, 0, 0,
+  1, 0, 59, 2, 0x0a,
+  3, 0, 60, 2, 0x0a,
+  4, 0, 61, 2, 0x0a,
+  5, 0, 62, 2, 0x0a,
+  6, 0, 63, 2, 0x0a,
+  7, 0, 64, 2, 0x0a,
+  8, 0, 65, 2, 0x0a,
+  9, 1, 66, 2, 0x0a,
+  10, 0, 69, 2, 0x0a,
+  43, 43, 43, 43, 43, 43, 43, 43, 2, 2, 43, 0 };
 static void tile_metacall(QObject *o, QMetaObject::Call c, int id, void **a);
 extern const QMetaObject *const object_meta __asm__("__imp_?staticMetaObject@QObject@@2UQMetaObject@@B");
 static QMetaObject tile_meta = { 0, &tile_strings, tile_data, tile_metacall, 0, 0 };
@@ -108,7 +125,7 @@ public:
   int qt_metacall(QMetaObject::Call c, int id, void **a) override
   {
     id = QObject::qt_metacall(c, id, a);
-    if (id >= 0 && c == QMetaObject::InvokeMetaMethod) { if (id < 7) tile_metacall(this, c, id, a); id -= 7; }
+    if (id >= 0 && c == QMetaObject::InvokeMetaMethod) { if (id < 9) tile_metacall(this, c, id, a); id -= 9; }
     return id;
   }
 
@@ -119,7 +136,17 @@ public:
   void onFrame() { if (!frames++) ihu_log(L"[host] first frame"); }
   void onFull() { ihu_log(L"[host] asking for full screen"); if (sysui) ivi.full_screen(sysui); }
 
+  void syncUi() {
+    set("syncError",hook::error); set("syncState",hook::state);
+  }
+  void onPair(int c) {
+    if (shown && !changing && last.state==FULL) { hook::edit(c); if (c==0 || c==1) syncUi(); }
+  }
+  void onUpload() {
+    if (shown && !changing && last.state==FULL) { hook::upload(); syncUi(); }
+  }
   void onBegin() {
+    if(hook::state==hook::SENT || hook::state==hook::FAILED) { hook::state=hook::ENABLED; hook::error=0; syncUi(); }
     if (shown && !changing && last.state == FULL) set("eventLibrary",testlog::begin());
   }
   void onSave() {
@@ -154,6 +181,11 @@ protected:
   void timerEvent(QTimerEvent *) override
   {
     beats++;
+    if (hook::state && beats%5==0) {
+      int old=hook::state;
+      hook::tick();
+      if(old!=hook::state) syncUi();
+    }
     if (settle > 0) {                                    /* the unit may settle the place a little after its signal */
       settle--;
       if (settle % 12 == 0 && sysui) look();
@@ -235,6 +267,8 @@ static void tile_metacall(QObject *o, QMetaObject::Call c, int id, void **a)
     case 4: t->onTrip(); break;
     case 5: t->onBegin(); break;
     case 6: t->onSave(); break;
+    case 7: if (a && a[1]) t->onPair(*(int*)a[1]); break;
+    case 8: t->onUpload(); break;
   }
 }
 
@@ -322,6 +356,8 @@ extern "C" int ihu_main(void)
   view->setSource(QUrl::fromLocalFile(text(path)));
   if (view->rootObject()) {
     link(view->rootObject(), "2wantsFullScreen()", shell, "1onFull()");
+    link(view->rootObject(), "2hookKey(int)", shell, "1onPair(int)");
+    link(view->rootObject(), "2uploadTrip()", shell, "1onUpload()");
     link(view->rootObject(), "2beginTrip()", shell, "1onBegin()");
     link(view->rootObject(), "2saveTrip()", shell, "1onSave()");
     link(view->rootObject(), "2readTrip()", shell, "1onTrip()");

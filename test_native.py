@@ -33,8 +33,8 @@ with tempfile.TemporaryDirectory() as tmp:
             cmd += ['--signal','2.65,beginTrip']
             for i in range(12):
                 cmd += ['--signal',f'{2.8+0.12*i},readTrip']
-            cmd += ['--signal','4.4,saveTrip']
-        cmd += '--state 4.65,3 --signal 4.85,readTrip --state 5,2 --state 5.5,3 --exit-after 6'.split()
+            cmd += ['--signal','4.3,saveTrip','--signal','4.4,setHook','--signal','4.55,uploadTrip']
+        cmd += '--state 4.75,3 --signal 4.85,readTrip --state 5,2 --state 5.5,3 --exit-after 6'.split()
         if cpu == "a9":
             cmd += ["--without","qtvictoriaif.dll"]
         proc = subprocess.run(cmd,text=True,capture_output=True,timeout=60)
@@ -46,6 +46,11 @@ with tempfile.TemporaryDirectory() as tmp:
         expected = [-1,-1,-1,-5] if cpu=="a9" else [1,1,-4]+[1]*12+[-5]
         if observed != expected or log.count("TEST: init") != int(cpu=="a15"):
             sys.exit(log)
+        if cpu=='a15':
+            assert log.count('TEST: refused outgoing HTTPS')==1,log
+            assert 'TEST: syncError 4' in log and 'TEST: syncState 4' in log,log
+        else:
+            assert 'TEST: refused outgoing HTTPS' not in log
         print(cpu,"OK: diagnostic responses",observed)
         saves=[int(x.split()[-1]) for x in log.splitlines() if x.startswith('TEST: usbStatus')]
         assert saves==([-1,-2,-3,1] if cpu=='a9' else [2,3]),log

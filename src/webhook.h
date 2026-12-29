@@ -1,0 +1,68 @@
+#pragma once
+// No arbitrary URL, redirects, authorization headers or diagnostic body logging.
+namespace hook {
+struct Message {
+  char data[4096];
+  unsigned n;
+  bool bad;
+  void add(const char *s) {
+    unsigned len=(unsigned)strlen(s);
+    if (len>=sizeof data-n) { bad=true; return; }
+    memcpy(data+n,s,len+1); n+=len;
+  }
+  void number(int value) {
+    char digits[12];
+    unsigned v=value<0?0u-(unsigned)value:(unsigned)value;
+    int pos=11;
+    digits[pos]=0;
+    do { digits[--pos]='0'+v%10; v/=10; } while(v);
+    if(value<0) digits[--pos]='-';
+    add(digits+pos);
+  }
+  void field(const char *key,int value) {
+    add(",\""); add(key); add("\":"); number(value);
+  }
+};
+static bool valid(const char *label) {
+  unsigned n=(unsigned)strlen(label);
+  if (!n || n>63 || label[0]=='-' || label[n-1]=='-') return false;
+  for(unsigned i=0;i<n;++i) {
+    char c=label[i];
+    if(!((c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='-')) return false;
+  }
+  return true;
+}
+static bool prepare(const char *label,Message &host,Message &req) {
+  if(!valid(label)||!testlog::count||testlog::count>12) return false;
+  Message body={};
+  body.add("{\"version\":\"0.5.0-beta\",\"ndevicelib_file\":\"");
+  body.add(testlog::library==1?"visible":"not_visible");
+  body.add("\",\"af85_status\":\"no_reader\",\"af86_status\":\"no_reader\",\"samples\":[");
+  for(unsigned i=0;i<testlog::count;++i) {
+    const testlog::Sample &s=testlog::rows[i];
+    if(i) body.add(",");
+    body.add("{\"elapsed_ms\":"); body.number((int)s.ms);
+    body.field("status",s.status);
+    if(s.status==1) {
+      const trip::Record &r=s.trip;
+      body.field("current_fuel_raw",r.currentFuel); body.field("avg_fuel_raw",r.averageFuel);
+      body.field("avg_speed_raw",r.averageSpeed); body.field("range_raw",r.range);
+      body.field("fuel_unit",r.fuelUnit); body.field("speed_unit",r.speedUnit);
+      body.field("range_unit",r.distanceUnit);
+    }
+    body.add("}");
+  }
+  body.add("]}");
+  host.add(label); host.add(".webhook.cool");
+  req.add("POST / HTTP/1.1\r\nHost: "); req.add(host.data);
+  req.add("\r\nUser-Agent: Dashboard/0.5\r\nContent-Type: application/json\r\nAccept-Encoding: identity\r\nConnection: close\r\nContent-Length: ");
+  req.number((int)body.n); req.add("\r\n\r\n"); req.add(body.data);
+  return !body.bad&&!host.bad&&!req.bad;
+}
+static bool accepted(const char *s) {
+  if(strlen(s)<16 || (memcmp(s,"HTTP/1.1 ",9)&&memcmp(s,"HTTP/1.0 ",9)) ||
+     s[9]!='2'||s[10]<'0'||s[10]>'9'||s[11]<'0'||s[11]>'9'||(s[12]!=' '&&s[12]!='\r')) return false;
+  for(;*s;++s) if(s[0]=='\r'&&s[1]=='\n'&&s[2]=='\r'&&s[3]=='\n') return true;
+  return false;
+}
+}

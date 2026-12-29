@@ -151,3 +151,44 @@ root.readTrip.disconnect(mock)
 tap(300,697)
 assert not diag.property('hasData') and diag.value(0)=='–'
 print('OK: 12 timed samples, changes, missing host, no stale data, interrupted and hidden views')
+# Optional webhook target. Key presses reach the native int slot in order.
+uploads=[]
+keys=[]
+def key(c):
+    keys.append(c)
+    if c in [0,1]: root.setProperty('syncState',c)
+root.hookKey.connect(key)
+root.uploadTrip.connect(lambda: uploads.append(1))
+root.beginTrip.connect(begin)
+root.readTrip.connect(mock)
+tap(630,522)
+assert diag.property('pairing')
+tap(550,692)
+assert not keys
+for x,y in [(340,343),(220,348),(150,418),(339,349),(694,420),(118,266),(190,267)]:
+    tap(x,y)
+assert diag.property('prefix')=='test-23',diag.property('prefix')
+save('hook-demo')
+tap(550,692)
+assert keys==[0,*b'test-23',1]
+check('syncState',1)
+tap(170,684)
+tap(170,684)
+assert uploads==[]
+tap(170,684)
+for i in range(11): diag.sample()
+assert uploads==[1]
+tap(624,525)
+check('syncState',0)
+tap(170,684)
+for i in range(11): diag.sample()
+assert uploads==[1]
+print('OK: webhook enabled, automatic send on completion only, disable')
+
+import json, subprocess
+subprocess.run(['c++','-std=c++17',str(base/'test_webhook.cpp'),'-o',str(out/'webhook-test')],check=True)
+synthetic=json.loads(subprocess.check_output([out/'webhook-test'],timeout=5))
+assert len(synthetic['samples'])==12
+assert set(synthetic['samples'][-1])=={'elapsed_ms','status'}
+assert set(synthetic)=={'version','ndevicelib_file','af85_status','af86_status','samples'}
+print('OK: webhook transport formatting, field selection, valid JSON and error response checks')

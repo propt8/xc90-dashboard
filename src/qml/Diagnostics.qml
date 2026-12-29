@@ -12,6 +12,22 @@ Item {
     property color dim: "#adbed0"
     property color green: "#72e5ce"
     property color yellow: "#ffda8c"
+    property bool online: host.syncState !== 0
+    property bool canSave: !busy && host.eventLibrary !== 0 && (count > 0 || (error < 0 && error >= -4))
+    property bool pairing: false
+    property string prefix: ""
+    property bool validPrefix: /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(prefix)
+    function connectHook() {
+        if (!validPrefix) return
+        host.hookKey(0)
+        for (var i=0; i<prefix.length; ++i) host.hookKey(prefix.charCodeAt(i))
+        host.hookKey(1)
+        if (host.syncState === 1) pairing=false
+    }
+    function finish() {
+        busy = false
+        if (host.syncState === 1 && (count === 12 || (error <= -1 && error >= -4))) host.uploadTrip()
+    }
     function cancel() {
         if (busy) { busy = false; error = -5; dataRow = [] }
     }
@@ -31,7 +47,7 @@ Item {
         host.readTrip()
         if (host.tripStatus !== 1) {
             error = host.tripStatus || -6
-            busy = false; dataRow = []
+            dataRow = []; finish()
             return
         }
         var fresh = [[host.rawFuel,host.fuelUnit],[host.rawMean,host.fuelUnit],
@@ -41,7 +57,7 @@ Item {
         lastRow = str
         dataRow = fresh
         count++
-        if (count >= 12) busy = false
+        if (count >= 12) finish()
     }
     function value(i) {
         if (!hasData) return "–"
@@ -79,14 +95,37 @@ Item {
             Label { x: 566; width: 163; height: 61; text: diag.unitCode(index); size: 25; color: diag.dim }
         }
     }
+    Label {
+        width: 748; y: 451; size: 20; color: dim
+        text: "AF85 / AF86 neskaitomi  ·  " + (host.eventLibrary === 1 ? "NDeviceLib failas rastas" : host.eventLibrary === -1 ? "NDeviceLib failo nematyti" : "Biblioteka netikrinta")
+    }
     Rectangle {
-        x: 36; y: 451; width: 676; height: 111; radius: 10; color: "#152c3b"
-        Label { x: 17; y: 13; text: "Elektra · AF85     /     Rekuperacija · AF86"; color: diag.dim; size: 23 }
-        Label { x: 17; y: 58; text: "Rodmenys neprieinami"; size: 23 }
+        x: 36; y: 489; width: 676; height: 80; radius: 10; color: "#152c3b"
         Label {
-            x: 310; y: 58; width: 348; horizontalAlignment: Text.AlignRight; size: 22
-            text: host.eventLibrary === 1 ? "NDeviceLib failas rastas" : host.eventLibrary === -1 ? "NDeviceLib failo nematyti" : "Biblioteka netikrinta"
-            color: diag.dim
+            x: 14; y: 9; size: 23
+            text: ["webhook.cool","Siuntimas įjungtas","Siunčiama…","Žurnalas išsiųstas","Nepavyko išsiųsti"][host.syncState]
+            color: diag.online && !host.syncError ? diag.green : "#ecf6ff"
+        }
+        Label {
+            x: 14; y: 44; width: 329; horizontalAlignment: Text.AlignLeft; size: 19
+            text: host.syncError ? ["","Patikrink interneto ryšį","TLS klaida. Patikrink laikrodį","Serveris nepriėmė","Ryšys neleidžiamas","Patikrink adresą"][host.syncError] :
+                  diag.online ? diag.prefix+".webhook.cool" : "Automatiškai po testo"
+            color: host.syncError ? diag.yellow : diag.dim
+        }
+        Key {
+            x: 348; y: 7; height: 66; width: 144; size: 21
+            label: "Siųsti"
+            enabled: diag.canSave && (host.syncState === 1 || host.syncState === 4)
+            onTapped: host.uploadTrip()
+        }
+        Key {
+            x: 502; y: 7; height: 66; width: 165; size: 21
+            enabled: !diag.busy && host.syncState !== 2
+            label: diag.online ? "Išjungti" : "Nustatyti"
+            onTapped: {
+                if (diag.online) { host.hookKey(0); diag.prefix="" }
+                else diag.pairing=true
+            }
         }
     }
     Label {
@@ -102,13 +141,43 @@ Item {
     }
     Key {
         x: 36; y: 654; width: 330; height: 84; selected: true
+        enabled: host.syncState !== 2 && !diag.pairing
         label: busy ? "Stabdyti" : count || error ? "Kartoti testą" : "Pradėti testą"
         onTapped: { if (diag.busy) diag.cancel(); else diag.start() }
     }
     Key {
         x: 382; y: 654; width: 330; height: 84
-        enabled: !diag.busy && host.eventLibrary !== 0 && (diag.count > 0 || (diag.error < 0 && diag.error >= -4)) && host.usbStatus <= 0
+        enabled: diag.canSave && host.usbStatus <= 0
         label: host.usbStatus > 0 ? "Įrašyta" : "Žurnalas į USB"
         onTapped: { host.usbStatus = -6; host.saveTrip() }
+    }
+    Rectangle {
+        anchors.fill: parent; visible: diag.pairing; color: "#0d1826"
+        MouseArea { anchors.fill: parent }
+        Label { y: 26; width: 748; size: 34; text: "Siųsti į webhook.cool" }
+        Label { y: 85; width: 748; size: 23; color: diag.dim; text: "Telefone atverk webhook.cool ir įvesk dalį iki pirmo taško." }
+        Rectangle {
+            x: 30; y: 138; width: 688; height: 75; radius: 10; color: "#152c3b"
+            Label {
+                x: 15; width: 460; height: 75; horizontalAlignment: Text.AlignRight; size: 28
+                elide: Text.ElideLeft; color: diag.green; text: diag.prefix || "…"
+            }
+            Label { x: 475; height: 75; size: 28; text: ".webhook.cool" }
+        }
+        Grid {
+            x: 22; y: 236; columns: 10; spacing: 5
+            Repeater {
+                model: "1234567890qwertyuiopasdfghjkl-zxcvbnm".split("")
+                Key {
+                    width: 66; height: 70; size: 30; label: modelData
+                    onTapped: if (diag.prefix.length < 63) diag.prefix+=modelData
+                }
+            }
+        }
+        Key { x: 519; y: 461; width: 208; height: 70; label: "Trinti"; onTapped: diag.prefix=diag.prefix.slice(0,-1) }
+        Label { y: 558; width: 748; size: 22; text: "Po testo rodmenys ir klaidos bus siunčiami šiuo adresu." }
+        Label { y: 596; width: 748; size: 21; text: "Adresas galios tik šį seansą. VIN ir GPS nesiunčiami."; color: diag.dim }
+        Key { x: 36; y: 651; width: 330; height: 84; label: "Atšaukti"; onTapped: { diag.pairing=false; diag.prefix="" } }
+        Key { x: 382; y: 651; width: 330; height: 84; label: "Įjungti"; enabled: diag.validPrefix; selected: true; onTapped: diag.connectHook() }
     }
 }
