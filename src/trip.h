@@ -1,48 +1,134 @@
 #pragma once
-// Read-only app interface. Record layout and calling convention based on
+// Read-only IHU 3.2 app interface. Record layout and callback ABI adapted from
 // Enzo-Amorim/sensus-apps, dash/host/car.c (MIT, see NOTICE.txt).
-// No callbacks, GPS or vehicle network connection.
+#include "readings.h"
 namespace trip {
-struct Record {
-  int unused[3];
-  int fuelUnit, speedUnit, distanceUnit;
-  int averageFuel, averageSpeed, currentFuel, range;
-};
-static_assert(sizeof(Record) == 40, "IHU 3.2 car signal record");
 typedef void *(*Instance)();
 typedef void (*Init)(void *);
 typedef void *(*Info)(void *,void *);
-static Info readInfo;
+typedef int (*Unit)(void *);
+typedef BOOL (*Listener)(void *,const void *);
+typedef void (*Notify)(void *,int);
+static Info readInfo,readExtension;
 static void *object;
 static int status;
+static HANDLE lib;
+static Extra defaults;
 
-static int sample(Record &out)
-{
-  if (!status) {
-    HANDLE lib = LoadLibraryW(L"QtVictoriaIF.dll");
-    if (!lib) return status = -1;
-    Instance instance = (Instance)GetProcAddressW(lib,L"?GetInstance@QVICIFCarSignal@@SAPAV1@XZ");
-    Init init = (Init)GetProcAddressW(lib,L"?Initialize@QVICIFCarSignal@@QAAXXZ");
-    readInfo = (Info)GetProcAddressW(lib,L"?GetInfo@QVICIFCarSignal@@QBA?AUQVICIF_CarSignal_Info@@XZ");
-    if (!instance || !init || !readInfo) return status = -2;
-    object = instance();
-    if (!object) return -3;
-    init(object);
-    status = 1;
+template<typename T> static T load(const wchar_t *name) {
+  return (T)GetProcAddressW(lib,name);
+}
+static void units() {
+  Instance create=load<Instance>(L"?GetInstance@QVICIFLocale@@SAPAV1@XZ");
+  void *locale=create?create():0;
+  if(!locale) return;
+  const wchar_t *const queries[]={
+    L"?RequestGetTemperatureUnit@QVICIFLocale@@QBA?AW4QVICIF_TEMP_UNIT@QVICIFCommon@@XZ",
+    L"?RequestGetClockFormat@QVICIFLocale@@QBA?AW4QVICIF_CLK_FMT@QVICIFCommon@@XZ",
+    L"?RequestGetSpeedUnit@QVICIFLocale@@QBA?AW4QVICIF_SPD_UNIT@QVICIFCommon@@XZ"
+  };
+  for(int i=0;i<3;++i) {
+    Unit read=load<Unit>(queries[i]);
+    if(read) defaults.put(TEMP_UNIT+i,read(locale));
   }
-  if (status < 0) return status;
-  // Accept only a complete record of the expected shape. Never use leftover bytes.
-  alignas(8) unsigned char storage[512];
+}
+
+// The system callback's two position arguments are deliberately unnamed and ignored.
+// Static storage outlives any pending callback. No logging or UI calls on its thread.
+static unsigned packed, generation;
+static int listening;
+static void ignore(void *) {}
+static void moved(void *,int,int,unsigned both) {
+  if(!__atomic_load_n(&listening,__ATOMIC_ACQUIRE)) return;
+  __atomic_store_n(&packed,both,__ATOMIC_RELAXED);
+  __atomic_fetch_add(&generation,1,__ATOMIC_RELEASE);
+}
+static void *const callbacks[]={(void*)ignore,(void*)ignore,(void*)ignore,(void*)moved,
+  (void*)ignore,(void*)ignore,(void*)ignore,(void*)ignore};
+static struct { void *const *table; } listener={callbacks};
+static Listener drop;
+static Notify notify;
+static void *stat;
+static unsigned seen;
+static bool detached=true;
+static void stop() {
+  if(__atomic_exchange_n(&listening,0,__ATOMIC_ACQ_REL)) {
+    notify(stat,0);
+    detached=(drop(stat,&listener)&255)!=0;
+  }
+}
+static void motion() {
+  defaults.motionStatus=-1;
+  if(!detached) return;
+  Instance create=load<Instance>(L"?GetInstance@QVICIFCarStat@@SAPAV1@XZ");
+  Init init=load<Init>(L"?Initialize@QVICIFCarStat@@QAAXXZ");
+  Listener add=load<Listener>(L"?AddEventCallback@QVICIFCarStat@@QAA_NPBVAbstractQVICIFCarStatCallBack@@@Z");
+  drop=load<Listener>(L"?DeleteEventCallback@QVICIFCarStat@@QAA_NPBVAbstractQVICIFCarStatCallBack@@@Z");
+  notify=load<Notify>(L"?RequestNotificationSetCarStat@QVICIFCarStat@@QBAXW4QVICIF_NOTIFICATION_SET@1@@Z");
+  if(!create||!init||!add||!drop||!notify) return;
+  defaults.motionStatus=-2;
+  if(!stat) {stat=create(); if(!stat) return; init(stat);}
+  if(!(add(stat,&listener)&255)) return;
+  seen=__atomic_load_n(&generation,__ATOMIC_ACQUIRE);
+  __atomic_store_n(&listening,1,__ATOMIC_RELEASE);
+  defaults.motionStatus=0;
+  notify(stat,1);
+}
+
+static bool first;
+static void start() { stop(); defaults=Extra{}; first=true; }
+static int setup() {
+  if(status) return status;
+  if(!lib) lib=LoadLibraryW(L"QtVictoriaIF.dll");
+  if(!lib) return -1;
+  Instance instance=load<Instance>(L"?GetInstance@QVICIFCarSignal@@SAPAV1@XZ");
+  Init init=load<Init>(L"?Initialize@QVICIFCarSignal@@QAAXXZ");
+  readInfo=load<Info>(L"?GetInfo@QVICIFCarSignal@@QBA?AUQVICIF_CarSignal_Info@@XZ");
+  readExtension=load<Info>(L"?GetInfoExtension@QVICIFCarSignal@@QBA?AUQVICIF_CarSignal_Info_Extension@@XZ");
+  if(!instance||!init||!readInfo) return status=-2;
+  object=instance();
+  if(!object) return -3;
+  init(object);
+  return status=1;
+}
+static bool bounded(Info read,unsigned char (&storage)[512],unsigned size) {
   memset(storage,0xa5,sizeof storage);
-  readInfo(object, storage);
-  for (unsigned i=sizeof out; i<sizeof storage; ++i)
-    if (storage[i]!=0xa5) return -4;
-  for (unsigned i=12; i<sizeof out; i+=4) {
+  read(object,storage);
+  for(unsigned i=size;i<sizeof storage;++i) if(storage[i]!=0xa5) return false;
+  return true;
+}
+static int sample(Record &out,Extra &extra) {
+  int rc=setup();
+  if(rc!=1) return rc;
+  alignas(8) unsigned char storage[512];
+  if(!bounded(readInfo,storage,sizeof out)) return -4;
+  for(unsigned i=12;i<sizeof out;i+=4) {
     unsigned word;
     memcpy(&word,storage+i,sizeof word);
-    if (word==0xa5a5a5a5u) return -4;
+    if(word==0xa5a5a5a5u) return -4;
   }
   memcpy(&out,storage,sizeof out);
+  if(first) { first=false; units(); motion(); }
+  extra=defaults;
+  if((unsigned)out.light0!=0xa5a5a5a5u) extra.put(LIGHT0,out.light0);
+  if(out.light4!=0xa5) extra.put(LIGHT4,out.light4);
+  for(int i=0;i<4;i++) if(out.tyre[i]!=0xa5) extra.put(TYRE1+i,out.tyre[i]);
+  extra.extensionStatus=-1;
+  if(readExtension) {
+    extra.extensionStatus=-4;
+    if(bounded(readExtension,storage,sizeof(Extension))) {
+      // Ignore the spare byte. A canary in a field is ambiguous, so omit that field.
+      int filled=0;
+      for(int i=0;i<13;++i) if(storage[i]!=0xa5) { extra.put(DOOR1+i,storage[i]); ++filled; }
+      extra.extensionStatus=filled==13?1:filled?2:-4;
+    }
+  }
+  unsigned g=__atomic_load_n(&generation,__ATOMIC_ACQUIRE);
+  if(extra.motionStatus==0 && g!=seen) {
+    unsigned v=__atomic_load_n(&packed,__ATOMIC_ACQUIRE);
+    extra.put(SPEED,v>>16); extra.put(HEADING,v&65535);
+    extra.motionStatus=1; seen=g;
+  }
   return 1;
 }
 }

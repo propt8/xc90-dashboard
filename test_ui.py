@@ -146,6 +146,11 @@ check('usbStatus',2)
 tap(570,689)
 assert len(exports)==2
 save('test-fixture')
+tap(241,126)
+assert diag.property('group')==1 and diag.codes(0)=='–   –'
+tap(385,126)
+assert diag.property('group')==2
+tap(96,126)
 root.beginTrip.disconnect(begin)
 root.readTrip.disconnect(mock)
 tap(300,697)
@@ -192,3 +197,28 @@ assert len(synthetic['samples'])==12
 assert set(synthetic['samples'][-1])=={'elapsed_ms','status'}
 assert set(synthetic)=={'version','ndevicelib_file','af85_status','af86_status','samples'}
 print('OK: webhook transport formatting, field selection, valid JSON and error response checks')
+
+assert synthetic['samples'][0]['tyre1_raw']==2
+assert 'door1_raw' not in synthetic['samples'][1]
+assert synthetic['samples'][0]['heading_raw']==23
+assert len(synthetic['samples'][0])==35
+root.setProperty('extraMask',(1<<24)-1)
+for k,name in enumerate(['light0_raw','light4_raw','tyre1_raw','tyre2_raw','tyre3_raw','tyre4_raw','door1_raw','door2_raw','door3_raw','door4_raw','tailgate_raw','window1_raw','window2_raw','window3_raw','window4_raw','roof_raw','climate1_raw','climate2_raw','air_raw','temp_unit','clock_format','locale_speed_unit','speed_raw','heading_raw']):
+    assert root.setProperty(name,k)
+root.setProperty('motionStatus',1)
+root.setProperty('extensionStatus',1)
+ends=[]
+root.endTrip.connect(lambda: ends.append(1))
+tap(175,697)
+tap(240,128)
+assert diag.codes(1)=='2   3   4   5' and diag.codes(0)=='22   23'
+save('signals-test')
+tap(408,126)
+assert diag.codes(1)=='10   15' and diag.codes(3)=='16   17   18'
+save('cabin-test')
+root.setProperty('extraMask',0)
+diag.sample()
+assert diag.codes(1)=='–   –'
+tap(177,692)
+assert ends==[1]
+print('OK: fresh and missing motion, cabin and tyre codes, cancel')

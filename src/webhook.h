@@ -2,7 +2,7 @@
 // No arbitrary URL, redirects, authorization headers or diagnostic body logging.
 namespace hook {
 struct Message {
-  char data[4096];
+  char data[16384];
   unsigned n;
   bool bad;
   void add(const char *s) {
@@ -35,7 +35,7 @@ static bool valid(const char *label) {
 static bool prepare(const char *label,Message &host,Message &req) {
   if(!valid(label)||!testlog::count||testlog::count>12) return false;
   Message body={};
-  body.add("{\"version\":\"0.5.0-beta\",\"ndevicelib_file\":\"");
+  body.add("{\"version\":\"0.6.0-beta\",\"ndevicelib_file\":\"");
   body.add(testlog::library==1?"visible":"not_visible");
   body.add("\",\"af85_status\":\"no_reader\",\"af86_status\":\"no_reader\",\"samples\":[");
   for(unsigned i=0;i<testlog::count;++i) {
@@ -49,13 +49,17 @@ static bool prepare(const char *label,Message &host,Message &req) {
       body.field("avg_speed_raw",r.averageSpeed); body.field("range_raw",r.range);
       body.field("fuel_unit",r.fuelUnit); body.field("speed_unit",r.speedUnit);
       body.field("range_unit",r.distanceUnit);
+      body.field("extension_status",s.extra.extensionStatus);
+      body.field("motion_status",s.extra.motionStatus);
+      for(int k=0;k<trip::FIELDS;++k)
+        if(s.extra.has(k)) body.field(trip::names[k],s.extra.values[k]);
     }
     body.add("}");
   }
   body.add("]}");
   host.add(label); host.add(".webhook.cool");
   req.add("POST / HTTP/1.1\r\nHost: "); req.add(host.data);
-  req.add("\r\nUser-Agent: Dashboard/0.5\r\nContent-Type: application/json\r\nAccept-Encoding: identity\r\nConnection: close\r\nContent-Length: ");
+  req.add("\r\nUser-Agent: Dashboard/0.6\r\nContent-Type: application/json\r\nAccept-Encoding: identity\r\nConnection: close\r\nContent-Length: ");
   req.number((int)body.n); req.add("\r\n\r\n"); req.add(body.data);
   return !body.bad&&!host.bad&&!req.bad;
 }

@@ -2,11 +2,9 @@
 #include <cstring>
 #include <cstdio>
 #include <string>
-namespace trip {
-struct Record { int currentFuel, averageFuel, averageSpeed, range, fuelUnit, speedUnit, distanceUnit; };
-}
+#include "src/readings.h"
 namespace testlog {
-struct Sample { unsigned ms; int status; trip::Record trip; };
+struct Sample { unsigned ms; int status; trip::Record trip; trip::Extra extra; };
 static Sample rows[12];
 static unsigned count;
 static int library;
@@ -20,7 +18,16 @@ int main() {
   Message host={}, req={};
   assert(!prepare("test-23",host,req));
   testlog::count=12;
-  for(int i=0;i<12;++i) testlog::rows[i]={(unsigned)i*1000,1,{0,-2147483647-1,24,700,1,1,0}};
+  for(int i=0;i<12;++i) {
+    auto &s=testlog::rows[i];
+    s.ms=i*1000; s.status=1;
+    s.trip.averageFuel=-2147483647-1;
+    s.trip.averageSpeed=24; s.trip.range=700;
+    s.extra.extensionStatus=1; s.extra.motionStatus=1;
+    for(int j=0;j<trip::FIELDS;++j) s.extra.put(j,j);
+  }
+  testlog::rows[1].extra=trip::Extra{};
+  testlog::rows[1].extra.extensionStatus=-1;
   testlog::rows[11].status=-4;
   assert(prepare("test-23",host,req));
   assert(!strcmp(host.data,"test-23.webhook.cool"));

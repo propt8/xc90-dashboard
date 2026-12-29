@@ -7,6 +7,19 @@ Item {
     property int changes: 0
     property int error: 0
     property var dataRow: []
+    property int group: 0
+    property var extra: []
+    property var names: ['light0_raw', 'light4_raw', 'tyre1_raw', 'tyre2_raw', 'tyre3_raw', 'tyre4_raw', 'door1_raw', 'door2_raw', 'door3_raw', 'door4_raw', 'tailgate_raw', 'window1_raw', 'window2_raw', 'window3_raw', 'window4_raw', 'roof_raw', 'climate1_raw', 'climate2_raw', 'air_raw', 'temp_unit', 'clock_format', 'locale_speed_unit', 'speed_raw', 'heading_raw']
+    property var titles: [["Kuras dabar","Kuro vidurkis","Vidutinis greitis","Likęs nuotolis"],
+                          ["Greitis  /  kryptis","Padangos 1–4","Apšvietimas","Temp. / laikas / greitis"],
+                          ["Durys 1–4","Bagažinė  /  stogas","Langai 1–4","Klimatas  /  oras"]]
+    property var groups: [[[22,23],[2,3,4,5],[0,1],[19,20,21]],[[6,7,8,9],[10,15],[11,12,13,14],[16,17,18]]]
+    function codes(i) {
+        if (!group || !hasData) return "–"
+        var fields = groups[group-1][i], parts = []
+        for (var j=0; j<fields.length; j++) parts.push(extra[fields[j]])
+        return parts.join("   ")
+    }
     property string lastRow: ""
     property bool hasData: dataRow.length === 4
     property color dim: "#adbed0"
@@ -29,7 +42,7 @@ Item {
         if (host.syncState === 1 && (count === 12 || (error <= -1 && error >= -4))) host.uploadTrip()
     }
     function cancel() {
-        if (busy) { busy = false; error = -5; dataRow = [] }
+        if (busy) { busy = false; host.endTrip(); error = -5; dataRow = [] }
     }
     function start() {
         count = 0; error = 0; changes = 0; lastRow = ""; dataRow = []
@@ -52,7 +65,11 @@ Item {
         }
         var fresh = [[host.rawFuel,host.fuelUnit],[host.rawMean,host.fuelUnit],
                      [host.rawSpeed,host.speedUnit],[host.rawRange,host.rangeUnit]]
-        var str = JSON.stringify(fresh)
+        var values = []
+        for (var i=0; i<names.length; ++i)
+            values.push((host.extraMask & (1<<i)) ? String(host[names[i]]) : "–")
+        extra = values
+        var str = JSON.stringify([fresh,values])
         if (count && str !== lastRow) changes++
         lastRow = str
         dataRow = fresh
@@ -76,28 +93,45 @@ Item {
     }
     onVisibleChanged: if (!visible) cancel()
     Timer { interval: 1000; repeat: true; running: diag.busy; onTriggered: diag.sample() }
-    Label { x: 36; y: 112; text: "Kelionės kompiuteris"; size: 33 }
-    Label {
-        x: 435; width: 277; y: 118; horizontalAlignment: Text.AlignRight; size: 23
-        text: error ? "Klaida E"+(-error) : busy ? "Skaitoma   "+count+" / 12" : hasData ? "Baigta   12 / 12" : "IHU 3.2"
-        color: error ? yellow : green
-    }
-    Label { x: 36; y: 165; text: "Rodmuo"; size: 21; color: dim }
-    Label { x: 370; width: 205; y: 165; text: "Reikšmė"; size: 21; color: dim }
-    Label { x: 566; width: 163; y: 165; text: "Vieneto kodas"; size: 21; color: dim }
-    Repeater {
-        model: ["Kuras dabar","Kuro vidurkis","Vidutinis greitis","Likęs nuotolis"]
-        Item {
-            y: 200+index*61; width: 748; height: 61
-            Rectangle { x: 36; width: 676; height: 1; color: "#405569" }
-            Label { x: 36; height: 61; text: modelData; size: 28 }
-            Label { x: 370; width: 205; height: 61; text: diag.value(index); size: 33; color: text === "0 ?" ? diag.yellow : diag.green }
-            Label { x: 566; width: 163; height: 61; text: diag.unitCode(index); size: 25; color: diag.dim }
+    Row {
+        x: 36; y: 99; spacing: 6
+        Repeater {
+            model: ["Kelionė","Signalai","Salonas"]
+            Key {
+                width: 151; height: 59; size: 23; label: modelData
+                selected: diag.group === index
+                onTapped: diag.group=index
+            }
         }
     }
     Label {
-        width: 748; y: 451; size: 20; color: dim
-        text: "AF85 / AF86 neskaitomi  ·  " + (host.eventLibrary === 1 ? "NDeviceLib failas rastas" : host.eventLibrary === -1 ? "NDeviceLib failo nematyti" : "Biblioteka netikrinta")
+        x: 507; width: 205; y: 115; horizontalAlignment: Text.AlignRight; size: 22
+        text: error ? "Klaida E"+(-error) : busy ? "Skaitoma  "+count+" / 12" : hasData ? "Baigta  12 / 12" : "IHU 3.2"
+        color: error ? yellow : green
+    }
+    Label { x: 36; y: 174; text: "Rodmuo"; size: 20; color: dim }
+    Label { x: 315; width: 397; horizontalAlignment: Text.AlignRight; y: 174; text: group ? "„Sensus“ kodai" : "Reikšmė     /     Vieneto kodas"; size: 20; color: dim }
+    Repeater {
+        model: 4
+        Item {
+            y: 205+index*59; width: 748; height: 59
+            Rectangle { x: 36; width: 676; height: 1; color: "#405569" }
+            Label { x: 36; height: 59; text: diag.titles[diag.group][index]; size: text.length>18 ? 23 : 26 }
+            Label {
+                x: 328; width: diag.group ? 384 : 217; height: 59
+                horizontalAlignment: diag.group ? Text.AlignRight : Text.AlignHCenter
+                text: diag.group ? diag.codes(index) : diag.value(index)
+                size: text.length > 21 ? 19 : text.length > 14 ? 24 : 30
+                color: text === "0 ?" ? diag.yellow : diag.green
+            }
+            Label { visible: !diag.group; x: 570; width: 140; height: 59; text: diag.unitCode(index); size: 24; color: diag.dim }
+        }
+    }
+    Label {
+        width: 748; y: 450; size: 20; color: dim
+        text: !hasData || !group ? "AF85 / AF86 neskaitomi  ·  " + (host.eventLibrary === 1 ? "NDeviceLib failas rastas" : host.eventLibrary === -1 ? "NDeviceLib failo nematyti" : "Biblioteka netikrinta") :
+              group === 1 ? (host.motionStatus === 1 ? "Gautas judėjimo įrašas" : host.motionStatus === 0 ? "Naujo judėjimo įrašo nėra" : "Judėjimo duomenys neprieinami") :
+              host.extensionStatus === 1 ? "Gauti visi salono laukai" : host.extensionStatus === 2 ? "Gauta dalis salono laukų" : "Salono duomenys neprieinami"
     }
     Rectangle {
         x: 36; y: 489; width: 676; height: 80; radius: 10; color: "#152c3b"
@@ -137,7 +171,7 @@ Item {
         width: 748; y: 611; size: 22; color: host.usbStatus < 0 ? yellow : host.usbStatus > 0 ? green : dim
         text: host.usbStatus > 0 ? "Įrašyta į USB · XC90-test-"+host.usbStatus+".csv" :
               host.usbStatus < 0 ? ["","Prijunk USB atmintuką ir bandyk dar kartą","Palik prijungtą vieną USB atmintuką","USB įrašymo klaida. Patikrink atmintuką.","Nėra įrašų","USB jau yra 99 žurnalai","Nepavyko išsaugoti. Pakartok."][-host.usbStatus] :
-              "Kuro ir greičio reikšmės neperskaičiuotos"
+              diag.group ? "Brūkšnys – rodmens nėra. Skaičiai neperskaičiuoti." : "Kuro ir greičio reikšmės neperskaičiuotos"
     }
     Key {
         x: 36; y: 654; width: 330; height: 84; selected: true
@@ -175,7 +209,7 @@ Item {
             }
         }
         Key { x: 519; y: 461; width: 208; height: 70; label: "Trinti"; onTapped: diag.prefix=diag.prefix.slice(0,-1) }
-        Label { y: 558; width: 748; size: 22; text: "Po testo rodmenys ir klaidos bus siunčiami šiuo adresu." }
+        Label { y: 558; width: 748; size: 22; text: "Po testo siunčiami visų trijų skilčių rodmenys ir klaidos." }
         Label { y: 596; width: 748; size: 21; text: "Adresas galios tik šį seansą. VIN ir GPS nesiunčiami."; color: diag.dim }
         Key { x: 36; y: 651; width: 330; height: 84; label: "Atšaukti"; onTapped: { diag.pairing=false; diag.prefix="" } }
         Key { x: 382; y: 651; width: 330; height: 84; label: "Įjungti"; enabled: diag.validPrefix; selected: true; onTapped: diag.connectHook() }

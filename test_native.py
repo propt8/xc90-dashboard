@@ -68,6 +68,17 @@ with tempfile.TemporaryDirectory() as tmp:
                 complete=list(csv.DictReader(f))
             assert [int(r['sample']) for r in complete]==list(range(1,13))
             assert [int(r['current_fuel_raw']) for r in complete]==list(range(64,76))
+            assert log.count('TEST: listener added')==log.count('TEST: listener removed')==2,log
+            first,partial,malformed=complete[:3]
+            assert [first[k] for k in ('light0_raw','light4_raw','tyre1_raw','tyre2_raw','tyre3_raw','tyre4_raw')]==list("101234"),first
+            assert [first[k] for k in ('temp_unit','clock_format','locale_speed_unit')]==list("101"),first
+            assert first['extension_status']=='1' and first['air_raw']=='13',first
+            assert partial['extension_status']=='2' and partial['door2_raw']=='2' and partial['door3_raw']=='',partial
+            assert malformed['extension_status']=='-4' and malformed['door1_raw']=='',malformed
+            assert first['motion_status']=='0' and first['speed_raw']=='',first
+            assert partial['motion_status']=='1' and partial['speed_raw']=='37' and partial['heading_raw']=='148',partial
+            assert all(r['motion_status']=='0' and r['speed_raw']==r['heading_raw']=='' for r in complete[2:])
+            assert '1234567' not in str(complete) and '7654321' not in str(complete)
             times=[int(r['elapsed_ms']) for r in complete]
             assert times==sorted(times) and times[-1]>times[0]
         print(cpu,'OK: CSV records and USB status',saves)

@@ -1,13 +1,13 @@
 # XC90 Dashboard • T8
 
-**0.5.0-beta · IHU 3.2** – kelionės sąnaudų skaičiuoklė su pasirinktinai įjungiamu JSON siuntimu į „webhook.cool“ ir CSV eksportu į USB. Šios versijos dar nebandėme automobilyje.
+**0.6.0-beta · IHU 3.2** – kelionės sąnaudų skaičiuoklė su 24 papildomais diagnostikos laukais, pasirenkamu JSON siuntimu į „webhook.cool“ ir CSV eksportu į USB. Šios versijos dar nebandėme automobilyje.
 
 ## Kaip atnaujinti ir patikrinti
 
 1. Pastatyk automobilį. „Homebrew“ pasirink **Repositories → ↻**, tada **Apps → XC90 Dashboard → Update**. Automatinį paleidimą palik išjungtą.
 2. Atidaryk **XC90 Dashboard → Visas ekranas → Testas**. Perjungus programėles „SensusCarPlay“ muzika gali nutrūkti.
 3. Jei nori siųsti internetu, telefone atverk [webhook.cool](https://webhook.cool/) ir palik tą puslapį atidarytą. Automobilyje spausk **Nustatyti**, įvesk sugeneruoto adreso dalį iki `.webhook.cool`, patikrink adresą ir spausk **Įjungti**. Ryšio su internetu reikia pačiam automobiliui. Įvedus adresą ankstesnis testas automatiškai neišsiunčiamas.
-4. Spausk **Pradėti testą**. Sulauk **Baigta 12 / 12** arba klaidos kodo. Skaičius gali palyginti su gamyklinio kelionės kompiuterio rodmenimis. Grįžus į kitą skiltį ar užvėrus langą vykstantis bandymas nutraukiamas.
+4. Spausk **Pradėti testą**. Sulauk **Baigta 12 / 12** arba klaidos kodo. Skaičius gali palyginti su gamyklinio kelionės kompiuterio rodmenimis. Išėjus iš „Testas“ arba užvėrus langą vykstantis bandymas nutraukiamas.
 5. Įjungus siuntimą, po 12 nuskaitymų arba E1–E4 klaidos programa vieną kartą išsiunčia JSON į tavo pasirinktą adresą. Sustabdžius testą ranka ar paslėpus langą iki testo pabaigos, automatiškai nesiunčia. Mygtuku **Siųsti** gali nusiųsti turimus įrašus arba pakartoti nepavykusį siuntimą. **Išjungti** išvalo adresą. Jis galioja iki programėlės proceso pabaigos.
 6. Norėdamas išsaugoti rezultatą, prieš kartodamas testą prijunk vieną USB atmintuką ir spausk **Žurnalas į USB**. Tinka ir sustabdytas bandymas, jei gautas bent vienas įrašas. Net jei pirmas nuskaitymas nepavyko (E1–E4), gali išsaugoti klaidą. Palauk, kol bus parodytas failo pavadinimas. Jei nepavyko, gali bandyti išsaugoti dar kartą.
 7. Atmintuko pagrindiniame kataloge ieškok **XC90-test-1.csv** arba kito ekrane parodyto numerio. Programa naudoja pirmą laisvą numerį nuo 1 iki 99. Esamų failų neperrašo. Jeigu atmintuke paliktas „Homebrew“ diegimo failas, nekartok diegimo.
@@ -20,6 +20,21 @@ JSON yra versija, bibliotekos ir skaitiklių būsenos bei iki 12 įrašų masyva
 
 Programa prašo „Sensus“ leidimo prisijungti prie vieno HTTPS adreso. Ji nekeičia ugniasienės taisyklių, tikrina TLS sertifikatą ir neperadresuoja užklausos. „Žurnalas išsiųstas“ reiškia HTTP 2xx atsakymą. Pranešimą pasitikrink telefone. Kol vyksta siuntimas, jo atšaukti negalima. Jei „Sensus“ neleidžia ryšio, išlieka galimybė įrašyti į USB.
 
+### Ką tikrina 0.6.0
+
+Testo viršuje galima perjungti tris vaizdus. Programa visus laukus renka tuo pačiu metu.
+
+- **Kelionė** rodo momentines ir vidutines kuro sąnaudas, vidutinį greitį bei likusį nuotolį.
+- **Signalai** rodo greitį ir kryptį, keturis padangų kodus, du apšvietimo laukus bei [temperatūros ir greičio vienetų ir laikrodžio formato kodus](https://github.com/ionut-raveica/car-test/blob/main/view/live.cpp). Padangų kodų tvarka ir reikšmės šiame XC90 dar nepatvirtintos. Pagal juos negalima spręsti apie slėgį barais.
+- **Salonas** rodo ketverių durų ir bagažinės, keturių langų, stogo, klimato ir oro sistemos kodus. Tiksliai nustatyti jų reikšmes padės palyginimas. Pavyzdžiui, pastatęs automobilį testo viduryje atidaryk ir uždaryk vienas duris.
+
+Jeigu lauko negavome arba jo nepavyko atskirti nuo nepaliestos atminties, ekrane matysi brūkšnį, CSV langelis bus tuščias, o JSON raktas praleistas. Visus laukų pavadinimus rasi [readings.h](src/readings.h).
+
+| Laukas | Kodai |
+|---|---|
+| `extension_status` | 1 gauti visi 13 salono laukų, 2 gauta dalis, −1 funkcijos nėra, −4 įrašo nėra arba netinka formatas |
+| `motion_status` | 1 gautas naujas greičio ir krypties įrašas, 0 naujo įrašo nėra, −1 funkcija neprieinama, −2 nepavyko užsiregistruoti |
+
 ### Ką rodo energijos patikra
 
 Programa vieną kartą patikrina, ar matomas failas `\Windows\NDeviceLib.dll`. Ji jo neįkelia. Failo buvimas nepatvirtina prieigos prie elektros sąnaudų ir rekuperacijos. Jei failo nematyti, jis gali būti kitoje vietoje arba neprieinamas programėlei.
@@ -28,7 +43,7 @@ Programa vieną kartą patikrina, ar matomas failas `\Windows\NDeviceLib.dll`. J
 
 ### Žurnalas
 
-CSV faile yra versija, eilės numeris, nuo testo pradžios praėjusios milisekundės, nuskaitymo būsena (1 reiškia sėkmę, neigiamas kodas atitinka klaidą), keturios neapdorotos reikšmės, trys vienetų kodai ir bibliotekos bei energijos nuskaitymo būsenos. Jei nuskaitymas nepavyko, reikšmių ir vienetų laukeliai tušti. Nutraukus testą CSV liks tik atlikti nuskaitymai. VIN, koordinatės ir telefono duomenys nerenkami. Naujas testas arba proceso uždarymas išvalo ankstesnį rezultatą iš programėlės atminties.
+CSV faile yra versija, eilės numeris, nuo testo pradžios praėjusios milisekundės, nuskaitymo būsena (1 reiškia sėkmę, neigiamas kodas atitinka klaidą), keturi kelionės rodmenys, trys jų vienetų kodai, iki 24 papildomų laukų ir bibliotekos, energijos, salono bei judėjimo duomenų būsenos. Jei nuskaitymas nepavyko, reikšmių ir vienetų laukeliai tušti. Nutraukus testą CSV liks tik atlikti nuskaitymai. VIN ir telefono duomenys nerenkami. Iš judėjimo pranešimo paimami tik greitis ir kryptis. Koordinatės neišsaugomos ir nesiunčiamos. Naujas testas arba proceso uždarymas išvalo ankstesnį rezultatą iš programėlės atminties.
 
 Tik šio testo metu programa maždaug kas sekundę skaito vietinės [„Sensus“ programėlių sąsajos](https://github.com/Enzo-Amorim/sensus-apps/blob/c2caa65fd00b131f2f39a9b35ae6d936d5221409/dash/host/car.c) pateiktą įrašą. Ji nesiunčia užklausų automobilio valdymo blokams, nekeičia automobilio nustatymų ir neįrašo rodmenų į automobilio diską. Fono tarnybos nėra.
 
@@ -82,4 +97,4 @@ c++ -std=c++17 test_webhook.cpp -o build/webhook-test && build/webhook-test
 python ../SPAppstore/tools/repo-tool.py check .
 ```
 
-The simulator exercises the ARM host with a simulated window manager. sim_trip.py adds the test signal and synthetic car records. It tests success, missing library, short record and hidden view cases. It also checks manual CSV export, missing or multiple drives, short writes, file collisions and a complete second test. The UI test uses desktop Qt Quick. Neither proves compatibility with the actual vehicle.
+The simulator exercises the ARM host with a simulated window manager. sim_trip.py adds the test signal and synthetic car records. It tests success, missing library, short record and hidden view cases. It checks listener cleanup, stale speed suppression, partial and malformed cabin records, manual CSV export, missing or multiple drives, short writes, file collisions and a complete second test. The UI test uses desktop Qt Quick. Neither proves compatibility with the actual vehicle.

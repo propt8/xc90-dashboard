@@ -11,7 +11,7 @@ spec.loader.exec_module(sim)
 class TripSim(sim.TileSim):
     def q_connect_QObject(self, ret, sender, signal, recv, slot, how, *args):
         name = self.cstr(signal)[1:].decode().split('(')[0]
-        actions = {'readTrip':'onTrip()', 'beginTrip':'onBegin()', 'saveTrip':'onSave()', 'hookKey':'onPair(int)', 'uploadTrip':'onUpload()'}
+        actions = {'readTrip':'onTrip()', 'endTrip':'onEnd()', 'beginTrip':'onBegin()', 'saveTrip':'onSave()', 'hookKey':'onPair(int)', 'uploadTrip':'onUpload()'}
         if name not in actions:
             return super().q_connect_QObject(ret,sender,signal,recv,slot,how,*args)
         slots,call = self.slots(recv)
@@ -53,10 +53,43 @@ class TripSim(sim.TileSim):
         self.reads = getattr(self,'reads',0)+1
         print('TEST: read',self.reads)
         if self.reads != 3:
-            self.wr(output,struct.pack('<10i',0,0,0,0,0,0,43,51,60+self.reads,337))
+            self.wr(output,struct.pack('<10i',1,0x03020100,4,0,0,0,43,51,60+self.reads,337))
         else:
             self.wr(output,bytes(12))  # inconsistent record
         return output
+
+    def q_GetInfoExtension_QVICIFCarSignal(self,obj,output,*args):
+        assert obj == 0x7011
+        data = bytes(range(1,14))+bytes(1)
+        if self.reads==5: data=data[:2]
+        if self.reads==6: data=bytes(15)
+        self.wr(output,data)
+        return output
+
+    def q_GetInstance_QVICIFLocale(self,*args): return 0x7012
+    def q_RequestGetTemperatureUnit_QVICIFLocale(self,*args): return 1
+    def q_RequestGetClockFormat_QVICIFLocale(self,*args): return 0
+    def q_RequestGetSpeedUnit_QVICIFLocale(self,*args): return 1
+    def q_GetInstance_QVICIFCarStat(self,*args): return 0x7013
+    def q_Initialize_QVICIFCarStat(self,*args): return 0
+
+    def q_AddEventCallback_QVICIFCarStat(self,obj,listener,*args):
+        assert obj==0x7013 and not getattr(self,'listener',0)
+        self.listener=listener
+        print('TEST: listener added')
+        return 1
+
+    def q_DeleteEventCallback_QVICIFCarStat(self,obj,listener,*args):
+        assert obj==0x7013 and listener==self.listener
+        self.listener=0
+        print('TEST: listener removed')
+        return 1
+
+    def q_RequestNotificationSetCarStat_QVICIFCarStat(self,obj,enabled,*args):
+        assert self.listener and obj==0x7013
+        if enabled:
+            self.todo.append((self.r32(self.r32(self.listener)+12),self.listener,1234567,7654321,(37<<16)|148))
+        return 0
 
     def q_setProperty_QObject(self,o,name,v,*args):
         result = super().q_setProperty_QObject(o,name,v,*args)

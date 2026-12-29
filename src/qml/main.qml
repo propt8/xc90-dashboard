@@ -14,7 +14,35 @@ Item {
     property int syncState: 0
     property int syncError: 0
     signal beginTrip()
+    signal endTrip()
     signal readTrip()
+    property int extraMask: 0
+    property int extensionStatus: 0
+    property int motionStatus: 0
+    property int light0_raw: 0
+    property int light4_raw: 0
+    property int tyre1_raw: 0
+    property int tyre2_raw: 0
+    property int tyre3_raw: 0
+    property int tyre4_raw: 0
+    property int door1_raw: 0
+    property int door2_raw: 0
+    property int door3_raw: 0
+    property int door4_raw: 0
+    property int tailgate_raw: 0
+    property int window1_raw: 0
+    property int window2_raw: 0
+    property int window3_raw: 0
+    property int window4_raw: 0
+    property int roof_raw: 0
+    property int climate1_raw: 0
+    property int climate2_raw: 0
+    property int air_raw: 0
+    property int temp_unit: 0
+    property int clock_format: 0
+    property int locale_speed_unit: 0
+    property int speed_raw: 0
+    property int heading_raw: 0
     signal saveTrip()
     property int eventLibrary: 0
     property int usbStatus: 0

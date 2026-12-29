@@ -5,6 +5,7 @@ struct Sample {
   DWORD ms;
   int status;
   trip::Record trip;
+  trip::Extra extra;
 };
 static Sample rows[12];
 static unsigned count;
@@ -20,28 +21,35 @@ static int begin() {
   return library;
 }
 
-static void record(int status, const trip::Record &r) {
+static void record(int status, const trip::Record &r, const trip::Extra &extra) {
   if (count >= 12) return;
   Sample &s = rows[count++];
   s.ms = GetTickCount() - start;
   s.status = status;
-  if (status == 1) s.trip = r;
+  s.trip = r; s.extra=extra;
 }
 
-static unsigned formatCsv(char (&buf)[4096]) {
-  const char header[] = "version,sample,elapsed_ms,status,current_fuel_raw,avg_fuel_raw,avg_speed_raw,range_raw,fuel_unit,speed_unit,range_unit,ndevicelib_file,af85_status,af86_status\r\n";
+static unsigned formatCsv(char (&buf)[8192]) {
+  const char header[] = "version,sample,elapsed_ms,status,current_fuel_raw,avg_fuel_raw,avg_speed_raw,range_raw,fuel_unit,speed_unit,range_unit,ndevicelib_file,af85_status,af86_status,extension_status,motion_status,light0_raw,light4_raw,tyre1_raw,tyre2_raw,tyre3_raw,tyre4_raw,door1_raw,door2_raw,door3_raw,door4_raw,tailgate_raw,window1_raw,window2_raw,window3_raw,window4_raw,roof_raw,climate1_raw,climate2_raw,air_raw,temp_unit,clock_format,locale_speed_unit,speed_raw,heading_raw\r\n";
   unsigned used=sizeof header-1;
   memcpy(buf,header,used);
   for (unsigned i=0; i<count; ++i) {
-    wchar_t line[256];
+    wchar_t line[512];
     const Sample &s = rows[i];
-    int n = wsprintfW(line,L"0.5.0-beta,%u,%u,%d,",i+1,s.ms,s.status);
+    int n = wsprintfW(line,L"0.6.0-beta,%u,%u,%d,",i+1,s.ms,s.status);
     if (s.status == 1) {
       const trip::Record &r = s.trip;
       n += wsprintfW(line+n,L"%d,%d,%d,%d,%d,%d,%d,",r.currentFuel,r.averageFuel,r.averageSpeed,
                     r.range,r.fuelUnit,r.speedUnit,r.distanceUnit);
     } else n += wsprintfW(line+n,L",,,,,,,");
-    n += wsprintfW(line+n,L"%s,no_reader,no_reader\r\n",library==1 ? L"visible" : L"not_visible");
+    n += wsprintfW(line+n,L"%s,no_reader,no_reader",library==1 ? L"visible" : L"not_visible");
+    if (s.status==1) n+=wsprintfW(line+n,L",%d,%d",s.extra.extensionStatus,s.extra.motionStatus);
+    else { line[n++]=','; line[n++]=','; }
+    for (int j=0;j<trip::FIELDS;++j) {
+      line[n++]=',';
+      if(s.status==1 && s.extra.has(j)) n+=wsprintfW(line+n,L"%d",s.extra.values[j]);
+    }
+    line[n++]='\r'; line[n++]='\n';
     if (n<=0 || used+n>=sizeof buf) return 0;
     for (int j=0; j<n; ++j) buf[used++]=(char)line[j];
   }
@@ -49,7 +57,7 @@ static unsigned formatCsv(char (&buf)[4096]) {
   return used;
 }
 static bool writeCsv(HANDLE file) {
-  char buf[4096];
+  char buf[8192];
   unsigned n=formatCsv(buf);
   DWORD put;
   return n && WriteFile(file,buf,n,&put,0) && put==n && FlushFileBuffers(file);

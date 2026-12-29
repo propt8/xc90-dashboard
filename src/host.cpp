@@ -85,10 +85,10 @@ static void describe(bool collapsed)
 
 /* ---- the object that gets Qt's signals ---- */
 
-/* Qt 5.1 moc layout, eight no-argument slots and one int slot. */
-#define NAMES "TileShell\0onWill\0\0onDid\0onFrame\0onFull\0onTrip\0onBegin\0onSave\0onPair\0onUpload"
-#define ENTRY(i, at, n) { -1, n, 0, 11 * 16 - i * 16 + at }
-static const struct { QByteArrayData d[11]; char s[sizeof NAMES]; } tile_strings = {
+/* Qt 5.1 moc layout, nine no-argument slots and one int slot. */
+#define NAMES "TileShell\0onWill\0\0onDid\0onFrame\0onFull\0onTrip\0onBegin\0onSave\0onPair\0onUpload\0onEnd"
+#define ENTRY(i, at, n) { -1, n, 0, 12 * 16 - i * 16 + at }
+static const struct { QByteArrayData d[12]; char s[sizeof NAMES]; } tile_strings = {
   { ENTRY(0, 0, 9),
     ENTRY(1, 10, 6),
     ENTRY(2, 17, 0),
@@ -99,19 +99,20 @@ static const struct { QByteArrayData d[11]; char s[sizeof NAMES]; } tile_strings
     ENTRY(7, 46, 7),
     ENTRY(8, 54, 6),
     ENTRY(9, 61, 6),
-    ENTRY(10, 68, 8) }, NAMES };
+    ENTRY(10, 68, 8), ENTRY(11, 77, 5) }, NAMES };
 static const unsigned tile_data[] = {
-  7, 0, 0, 0, 9, 14, 0, 0, 0, 0, 0, 0, 0, 0,
-  1, 0, 59, 2, 0x0a,
-  3, 0, 60, 2, 0x0a,
-  4, 0, 61, 2, 0x0a,
-  5, 0, 62, 2, 0x0a,
-  6, 0, 63, 2, 0x0a,
-  7, 0, 64, 2, 0x0a,
-  8, 0, 65, 2, 0x0a,
-  9, 1, 66, 2, 0x0a,
-  10, 0, 69, 2, 0x0a,
-  43, 43, 43, 43, 43, 43, 43, 43, 2, 2, 43, 0 };
+  7, 0, 0, 0, 10, 14, 0, 0, 0, 0, 0, 0, 0, 0,
+  1, 0, 64, 2, 0x0a,
+  3, 0, 65, 2, 0x0a,
+  4, 0, 66, 2, 0x0a,
+  5, 0, 67, 2, 0x0a,
+  6, 0, 68, 2, 0x0a,
+  7, 0, 69, 2, 0x0a,
+  8, 0, 70, 2, 0x0a,
+  9, 1, 71, 2, 0x0a,
+  10, 0, 74, 2, 0x0a,
+  11, 0, 75, 2, 0x0a,
+  43, 43, 43, 43, 43, 43, 43, 43, 2, 2, 43, 43, 0 };
 static void tile_metacall(QObject *o, QMetaObject::Call c, int id, void **a);
 extern const QMetaObject *const object_meta __asm__("__imp_?staticMetaObject@QObject@@2UQMetaObject@@B");
 static QMetaObject tile_meta = { 0, &tile_strings, tile_data, tile_metacall, 0, 0 };
@@ -125,7 +126,7 @@ public:
   int qt_metacall(QMetaObject::Call c, int id, void **a) override
   {
     id = QObject::qt_metacall(c, id, a);
-    if (id >= 0 && c == QMetaObject::InvokeMetaMethod) { if (id < 9) tile_metacall(this, c, id, a); id -= 9; }
+    if (id >= 0 && c == QMetaObject::InvokeMetaMethod) { if (id < 10) tile_metacall(this, c, id, a); id -= 10; }
     return id;
   }
 
@@ -147,7 +148,7 @@ public:
   }
   void onBegin() {
     if(hook::state==hook::SENT || hook::state==hook::FAILED) { hook::state=hook::ENABLED; hook::error=0; syncUi(); }
-    if (shown && !changing && last.state == FULL) set("eventLibrary",testlog::begin());
+    if (shown && !changing && last.state == FULL) { trip::start(); set("eventLibrary",testlog::begin()); }
   }
   void onSave() {
     if (shown && !changing && last.state == FULL) set("usbStatus",testlog::save());
@@ -155,8 +156,10 @@ public:
   void onTrip() {
     if (!shown || changing || last.state != FULL) { set("tripStatus",-5); return; }
     trip::Record r = {};
-    int result = trip::sample(r);
-    testlog::record(result,r);
+    trip::Extra extra = {};
+    int result = trip::sample(r,extra);
+    testlog::record(result,r,extra);
+    if(result!=1 || testlog::count>=12) trip::stop();
     if (result == 1) {
       set("rawFuel", r.currentFuel);
       set("rawMean", r.averageFuel);
@@ -165,6 +168,10 @@ public:
       set("fuelUnit", r.fuelUnit);
       set("speedUnit", r.speedUnit);
       set("rangeUnit", r.distanceUnit);
+      set("extraMask", (int)extra.mask);
+      set("extensionStatus",extra.extensionStatus);
+      set("motionStatus",extra.motionStatus);
+      for(int i=0;i<trip::FIELDS;++i) set(trip::names[i],extra.has(i)?extra.values[i]:0);
     }
     set("tripStatus",result);
   }
@@ -238,6 +245,7 @@ private:
         set("full", l.state == FULL);
       }
     }
+    if (!visible || l.state!=FULL) trip::stop();
     if (visible == shown) return;
     shown = visible;
     ihu_log(shown ? L"[host] shown" : L"[host] hidden");
@@ -269,6 +277,7 @@ static void tile_metacall(QObject *o, QMetaObject::Call c, int id, void **a)
     case 6: t->onSave(); break;
     case 7: if (a && a[1]) t->onPair(*(int*)a[1]); break;
     case 8: t->onUpload(); break;
+    case 9: trip::stop(); break;
   }
 }
 
@@ -360,12 +369,14 @@ extern "C" int ihu_main(void)
     link(view->rootObject(), "2uploadTrip()", shell, "1onUpload()");
     link(view->rootObject(), "2beginTrip()", shell, "1onBegin()");
     link(view->rootObject(), "2saveTrip()", shell, "1onSave()");
+    link(view->rootObject(), "2endTrip()", shell, "1onEnd()");
     link(view->rootObject(), "2readTrip()", shell, "1onTrip()");
   }
   else ihu_log(L"[host] main.qml did not load");
   shell->begin();
   ihu_log(L"[host] running");
   int code = QGuiApplication::exec();
+  trip::stop();
   guard_clear();                                         /* the unit has closed the app, or it has closed itself: no failure */
   return code;
 }
