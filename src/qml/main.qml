@@ -43,6 +43,12 @@ Item {
     property int locale_speed_unit: 0
     property int speed_raw: 0
     property int heading_raw: 0
+    property int speed_kmh_est: 0
+    property int test_avg_kmh_x10_est: 0
+    property int test_peak_kmh_est: 0
+    property int test_speed_samples: 0
+    property int current_fuel_state: 0
+    property int avg_fuel_state: 0
     signal saveTrip()
     property int eventLibrary: 0
     property int usbStatus: 0

@@ -6,18 +6,28 @@
     {
       "id": "0x000000D8",
       "name": "XC90 Dashboard",
-      "version": "0.6.0-beta",
-      "versionCode": 5,
-      "summary": "XC90 T8 sąnaudų ir kainos skaičiuoklė. Kelionės, ratų, salono ir judėjimo testas. JSON į webhook.cool arba CSV į USB. Elektros dar neskaito. Bandykite stovėdami.",
+      "version": "0.7.0-beta",
+      "versionCode": 6,
+      "summary": "XC90 T8. Testo greičio vidurkis, maksimumas ir kryptis. Neaiškūs kuro nuliai pažymėti. KWh ir rekuperacija dar neprieinami. JSON ir CSV. Bandykite stovėdami.",
       "author": "propt8",
-      "url": "packages/0x000000D8-0.6.0-beta.zip",
-      "size": 192810,
-      "sha256": "12f8a4a956dca2f8ec521229e76573847e7688bbb9f90f662b224258628214d3",
+      "url": "packages/0x000000D8-0.7.0-beta.zip",
+      "size": 193485,
+      "sha256": "81ae58b179651629c5cc3fd8bff1d586b9bb863fb327855516a0017e7b92d6e0",
       "ihu": [
         "3.2"
       ],
       "icon": "images/0x000000D8.png",
       "versions": [
+        {
+          "version": "0.6.0-beta",
+          "versionCode": 5,
+          "url": "packages/0x000000D8-0.6.0-beta.zip",
+          "size": 192810,
+          "sha256": "12f8a4a956dca2f8ec521229e76573847e7688bbb9f90f662b224258628214d3",
+          "ihu": [
+            "3.2"
+          ]
+        },
         {
           "version": "0.5.0-beta",
           "versionCode": 4,

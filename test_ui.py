@@ -121,7 +121,7 @@ root.beginTrip.connect(begin)
 root.readTrip.connect(mock)
 tap(305,702)
 assert diag.property('count')==1 and diag.property('busy')
-assert diag.value(0)=='0 ?'
+assert diag.tripText(0)=='Nepatvirtinta'
 tap(570,689)
 assert exports==[]
 tap(116,806)
@@ -201,7 +201,7 @@ print('OK: webhook transport formatting, field selection, valid JSON and error r
 assert synthetic['samples'][0]['tyre1_raw']==2
 assert 'door1_raw' not in synthetic['samples'][1]
 assert synthetic['samples'][0]['heading_raw']==23
-assert len(synthetic['samples'][0])==35
+assert len(synthetic['samples'][0])==41
 root.setProperty('extraMask',(1<<24)-1)
 for k,name in enumerate(['light0_raw','light4_raw','tyre1_raw','tyre2_raw','tyre3_raw','tyre4_raw','door1_raw','door2_raw','door3_raw','door4_raw','tailgate_raw','window1_raw','window2_raw','window3_raw','window4_raw','roof_raw','climate1_raw','climate2_raw','air_raw','temp_unit','clock_format','locale_speed_unit','speed_raw','heading_raw']):
     assert root.setProperty(name,k)

@@ -35,7 +35,7 @@ static bool valid(const char *label) {
 static bool prepare(const char *label,Message &host,Message &req) {
   if(!valid(label)||!testlog::count||testlog::count>12) return false;
   Message body={};
-  body.add("{\"version\":\"0.6.0-beta\",\"ndevicelib_file\":\"");
+  body.add("{\"version\":\"0.7.0-beta\",\"ndevicelib_file\":\"");
   body.add(testlog::library==1?"visible":"not_visible");
   body.add("\",\"af85_status\":\"no_reader\",\"af86_status\":\"no_reader\",\"samples\":[");
   for(unsigned i=0;i<testlog::count;++i) {
@@ -59,7 +59,7 @@ static bool prepare(const char *label,Message &host,Message &req) {
   body.add("]}");
   host.add(label); host.add(".webhook.cool");
   req.add("POST / HTTP/1.1\r\nHost: "); req.add(host.data);
-  req.add("\r\nUser-Agent: Dashboard/0.6\r\nContent-Type: application/json\r\nAccept-Encoding: identity\r\nConnection: close\r\nContent-Length: ");
+  req.add("\r\nUser-Agent: Dashboard/0.7\r\nContent-Type: application/json\r\nAccept-Encoding: identity\r\nConnection: close\r\nContent-Length: ");
   req.number((int)body.n); req.add("\r\n\r\n"); req.add(body.data);
   return !body.bad&&!host.bad&&!req.bad;
 }

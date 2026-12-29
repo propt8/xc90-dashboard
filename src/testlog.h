@@ -30,13 +30,13 @@ static void record(int status, const trip::Record &r, const trip::Extra &extra) 
 }
 
 static unsigned formatCsv(char (&buf)[8192]) {
-  const char header[] = "version,sample,elapsed_ms,status,current_fuel_raw,avg_fuel_raw,avg_speed_raw,range_raw,fuel_unit,speed_unit,range_unit,ndevicelib_file,af85_status,af86_status,extension_status,motion_status,light0_raw,light4_raw,tyre1_raw,tyre2_raw,tyre3_raw,tyre4_raw,door1_raw,door2_raw,door3_raw,door4_raw,tailgate_raw,window1_raw,window2_raw,window3_raw,window4_raw,roof_raw,climate1_raw,climate2_raw,air_raw,temp_unit,clock_format,locale_speed_unit,speed_raw,heading_raw\r\n";
+  const char header[] = "version,sample,elapsed_ms,status,current_fuel_raw,avg_fuel_raw,avg_speed_raw,range_raw,fuel_unit,speed_unit,range_unit,ndevicelib_file,af85_status,af86_status,extension_status,motion_status,light0_raw,light4_raw,tyre1_raw,tyre2_raw,tyre3_raw,tyre4_raw,door1_raw,door2_raw,door3_raw,door4_raw,tailgate_raw,window1_raw,window2_raw,window3_raw,window4_raw,roof_raw,climate1_raw,climate2_raw,air_raw,temp_unit,clock_format,locale_speed_unit,speed_raw,heading_raw,speed_kmh_est,test_avg_kmh_x10_est,test_peak_kmh_est,test_speed_samples,current_fuel_state,avg_fuel_state\r\n";
   unsigned used=sizeof header-1;
   memcpy(buf,header,used);
   for (unsigned i=0; i<count; ++i) {
     wchar_t line[512];
     const Sample &s = rows[i];
-    int n = wsprintfW(line,L"0.6.0-beta,%u,%u,%d,",i+1,s.ms,s.status);
+    int n = wsprintfW(line,L"0.7.0-beta,%u,%u,%d,",i+1,s.ms,s.status);
     if (s.status == 1) {
       const trip::Record &r = s.trip;
       n += wsprintfW(line+n,L"%d,%d,%d,%d,%d,%d,%d,",r.currentFuel,r.averageFuel,r.averageSpeed,

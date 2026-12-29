@@ -1,6 +1,6 @@
 # XC90 Dashboard • T8
 
-**0.6.0-beta · IHU 3.2** – kelionės sąnaudų skaičiuoklė su 24 papildomais diagnostikos laukais, pasirenkamu JSON siuntimu į „webhook.cool“ ir CSV eksportu į USB. Šios versijos dar nebandėme automobilyje.
+**0.7.0-beta · IHU 3.2** – kelionės sąnaudų skaičiuoklė su testo greičio suvestine, pasirenkamu JSON siuntimu į „webhook.cool“ ir CSV eksportu į USB. Ši versija išleista be programėlės testų.
 
 ## Kaip atnaujinti ir patikrinti
 
@@ -20,12 +20,12 @@ JSON yra versija, bibliotekos ir skaitiklių būsenos bei iki 12 įrašų masyva
 
 Programa prašo „Sensus“ leidimo prisijungti prie vieno HTTPS adreso. Ji nekeičia ugniasienės taisyklių, tikrina TLS sertifikatą ir neperadresuoja užklausos. „Žurnalas išsiųstas“ reiškia HTTP 2xx atsakymą. Pranešimą pasitikrink telefone. Kol vyksta siuntimas, jo atšaukti negalima. Jei „Sensus“ neleidžia ryšio, išlieka galimybė įrašyti į USB.
 
-### Ką tikrina 0.6.0
+### Ką tikrina 0.7.0
 
 Testo viršuje galima perjungti tris vaizdus. Programa visus laukus renka tuo pačiu metu.
 
-- **Kelionė** rodo momentines ir vidutines kuro sąnaudas, vidutinį greitį bei likusį nuotolį.
-- **Signalai** rodo greitį ir kryptį, keturis padangų kodus, du apšvietimo laukus bei [temperatūros ir greičio vienetų ir laikrodžio formato kodus](https://github.com/ionut-raveica/car-test/blob/main/view/live.cpp). Padangų kodų tvarka ir reikšmės šiame XC90 dar nepatvirtintos. Pagal juos negalima spręsti apie slėgį barais.
+- **Kelionė** rodo kuro laukų būsenas, testo greičio vidurkį, maksimalų greitį ir likusį nuotolį. Pirminis kelionės kompiuterio vidurkis svyravo net stovint, todėl jis paliktas tik žurnale kaip `avg_speed_raw`.
+- **Signalai** rodo greitį ir kryptį, keturis padangų kodus, du apšvietimo laukus bei [temperatūros ir greičio vienetų ir laikrodžio formato kodus](https://github.com/ionut-raveica/car-test/blob/main/view/live.cpp). Kodas 255 ekrane žymimas brūkšniu ir lieka žurnale. Padangų kodų tvarka ir reikšmės šiame XC90 dar nepatvirtintos. Pagal juos negalima spręsti apie slėgį barais.
 - **Salonas** rodo ketverių durų ir bagažinės, keturių langų, stogo, klimato ir oro sistemos kodus. Tiksliai nustatyti jų reikšmes padės palyginimas. Pavyzdžiui, pastatęs automobilį testo viduryje atidaryk ir uždaryk vienas duris.
 
 Jeigu lauko negavome arba jo nepavyko atskirti nuo nepaliestos atminties, ekrane matysi brūkšnį, CSV langelis bus tuščias, o JSON raktas praleistas. Visus laukų pavadinimus rasi [readings.h](src/readings.h).
@@ -35,6 +35,17 @@ Jeigu lauko negavome arba jo nepavyko atskirti nuo nepaliestos atminties, ekrane
 | `extension_status` | 1 gauti visi 13 salono laukų, 2 gauta dalis, −1 funkcijos nėra, −4 įrašo nėra arba netinka formatas |
 | `motion_status` | 1 gautas naujas greičio ir krypties įrašas, 0 naujo įrašo nėra, −1 funkcija neprieinama, −2 nepavyko užsiregistruoti |
 
+### Kaip skaitomi 0.7.0 rodmenys
+
+Greičio ir krypties masteliai parinkti pagal [„Dash“ judėjimo duomenų apdorojimą](https://github.com/Enzo-Amorim/sensus-apps/blob/main/dash/host/glue.c). Kol konkretus automobilis nesukalibruotas, greitis apytikslis. Krypties kodas dalijamas iš dešimties, 360° atitinka 0°. Stovint gali išlikti paskutinė kryptis.
+
+| Papildomi JSON ir CSV laukai | Reikšmė |
+|---|---|
+| `speed_kmh_est` | Naujas greičio įrašas, jei kodas nuo 0 iki 359. Vienas vienetas laikomas 1 km/h |
+| `test_speed_samples`, `test_peak_kmh_est` | Šio bandymo greičio įrašų skaičius ir iki šiol didžiausias greitis |
+| `test_avg_kmh_x10_est` | Bent dviejų naujų įrašų aritmetinis vidurkis dešimtosiomis km/h, įskaitant stovėjimą. Praleisti įrašai neįtraukiami |
+| `current_fuel_state`, `avg_fuel_state` | 0 reiškia nepatvirtintą nulį, 1 žymi teigiamą neapdorotą kodą, −1 žymi reikšmę už rodymo ribų |
+
 ### Ką rodo energijos patikra
 
 Programa vieną kartą patikrina, ar matomas failas `\Windows\NDeviceLib.dll`. Ji jo neįkelia. Failo buvimas nepatvirtina prieigos prie elektros sąnaudų ir rekuperacijos. Jei failo nematyti, jis gali būti kitoje vietoje arba neprieinamas programėlei.
@@ -43,11 +54,11 @@ Programa vieną kartą patikrina, ar matomas failas `\Windows\NDeviceLib.dll`. J
 
 ### Žurnalas
 
-CSV faile yra versija, eilės numeris, nuo testo pradžios praėjusios milisekundės, nuskaitymo būsena (1 reiškia sėkmę, neigiamas kodas atitinka klaidą), keturi kelionės rodmenys, trys jų vienetų kodai, iki 24 papildomų laukų ir bibliotekos, energijos, salono bei judėjimo duomenų būsenos. Jei nuskaitymas nepavyko, reikšmių ir vienetų laukeliai tušti. Nutraukus testą CSV liks tik atlikti nuskaitymai. VIN ir telefono duomenys nerenkami. Iš judėjimo pranešimo paimami tik greitis ir kryptis. Koordinatės neišsaugomos ir nesiunčiamos. Naujas testas arba proceso uždarymas išvalo ankstesnį rezultatą iš programėlės atminties.
+CSV faile yra versija, eilės numeris, nuo testo pradžios praėjusios milisekundės, nuskaitymo būsena (1 reiškia sėkmę, neigiamas kodas atitinka klaidą), keturi kelionės rodmenys, trys jų vienetų kodai, iki 30 papildomų laukų ir bibliotekos, energijos, salono bei judėjimo duomenų būsenos. Jei nuskaitymas nepavyko, reikšmių ir vienetų laukeliai tušti. Nutraukus testą CSV liks tik atlikti nuskaitymai. VIN ir telefono duomenys nerenkami. Iš judėjimo pranešimo paimami tik greitis ir kryptis. Koordinatės neišsaugomos ir nesiunčiamos. Naujas testas arba proceso uždarymas išvalo ankstesnį rezultatą iš programėlės atminties.
 
 Tik šio testo metu programa maždaug kas sekundę skaito vietinės [„Sensus“ programėlių sąsajos](https://github.com/Enzo-Amorim/sensus-apps/blob/c2caa65fd00b131f2f39a9b35ae6d936d5221409/dash/host/car.c) pateiktą įrašą. Ji nesiunčia užklausų automobilio valdymo blokams, nekeičia automobilio nustatymų ir neįrašo rodmenų į automobilio diską. Fono tarnybos nėra.
 
-Kuro ir greičio reikšmės rodomos tokios, kokios gautos, šalia pateiktas vieneto kodas. Mastelis nepatvirtintas. „0 ?“ gali reikšti nulį arba trūkstamą reikšmę. Brūkšnys reiškia, kad rodmens nėra arba jis už numatytų ribų. 12 nuskaitymų dar negarantuoja, kad automobilis pateikė 12 naujų matavimų. Likęs nuotolis yra prognozė. Šis įrašas nepateikia nuvažiuoto atstumo, baterijos įkrovos, galios, kWh ar rekuperacijos.
+Abu kuro laukai gali likti nuliniai net naudojant benziną. Tokiu atveju rodoma „Nepatvirtinta“. Neapdoroti kodai ir vienetai paliekami žurnale. Tikros sąnaudos l/100 km dar nenustatytos. Brūkšnys reiškia, kad rodmens nėra arba jis už numatytų ribų. 12 nuskaitymų dar negarantuoja, kad automobilis pateikė 12 naujų matavimų. Likęs nuotolis yra prognozė. Šis įrašas nepateikia nuvažiuoto atstumo, baterijos įkrovos, galios, kWh ar rekuperacijos.
 
 | Kodas | Ką reiškia |
 |---|---|
@@ -61,7 +72,7 @@ Kuro ir greičio reikšmės rodomos tokios, kokios gautos, šalia pateiktas vien
 |---|---|---|---|
 | ![Sąnaudos](images/overview.png) | ![Kainos](images/prices.png) | ![Įvestis](images/manual.png) | ![Testas](images/test.png) |
 
-Ekranai užfiksuoti per „Qt“ testą kompiuteryje. ARM paketas vietiniame „Linux“ simuliatoriuje išbandytas su „Cortex-A9“ ir „Cortex-A15“. Diegimo automobilyje šis bandymas nepatvirtina.
+Ekranai iš ankstesnės versijos. 0.7.0 diagnostikos skiltis pakeista.
 
 ## Diegimas
 

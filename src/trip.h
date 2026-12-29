@@ -75,8 +75,35 @@ static void motion() {
   notify(stat,1);
 }
 
+// Do not interpret the alternating trip-computer average as a live signal.
+// Use each fresh motion sample once, including a stationary reading.
+// The km/h and tenths-of-a-degree scales follow Dash host/glue.c, uncalibrated here.
+static int speedSum, speedCount, peak;
+static int fuelState(int raw) {
+  // 0 ambiguous zero, 1 nonzero raw (scale unknown), -1 outside display range
+  return raw==0 ? 0 : raw>0 && raw<10000 ? 1 : -1;
+}
+static void derive(const Record &r, Extra &e) {
+  e.put(FUEL_STATE,fuelState(r.currentFuel));
+  e.put(MEAN_FUEL_STATE,fuelState(r.averageFuel));
+  if(e.motionStatus==1 && e.has(SPEED)) {
+    int speed=e.values[SPEED];
+    if(speed>=0 && speed<360) {
+      e.put(EST_SPEED,speed);
+      ++speedCount;
+      speedSum+=speed;
+      if(speed>peak) peak=speed;
+    }
+  }
+  e.put(MOTION_COUNT,speedCount);
+  if(speedCount) e.put(EST_PEAK,peak);
+  if(speedCount>=2) e.put(EST_MEAN_X10,(10*speedSum+speedCount/2)/speedCount);
+}
 static bool first;
-static void start() { stop(); defaults=Extra{}; first=true; }
+static void start() {
+  stop(); defaults=Extra{}; first=true;
+  speedSum=speedCount=peak=0;
+}
 static int setup() {
   if(status) return status;
   if(!lib) lib=LoadLibraryW(L"QtVictoriaIF.dll");
@@ -129,6 +156,7 @@ static int sample(Record &out,Extra &extra) {
     extra.put(SPEED,v>>16); extra.put(HEADING,v&65535);
     extra.motionStatus=1; seen=g;
   }
+  derive(out,extra);
   return 1;
 }
 }

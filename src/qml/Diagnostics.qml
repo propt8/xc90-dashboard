@@ -10,7 +10,7 @@ Item {
     property int group: 0
     property var extra: []
     property var names: ['light0_raw', 'light4_raw', 'tyre1_raw', 'tyre2_raw', 'tyre3_raw', 'tyre4_raw', 'door1_raw', 'door2_raw', 'door3_raw', 'door4_raw', 'tailgate_raw', 'window1_raw', 'window2_raw', 'window3_raw', 'window4_raw', 'roof_raw', 'climate1_raw', 'climate2_raw', 'air_raw', 'temp_unit', 'clock_format', 'locale_speed_unit', 'speed_raw', 'heading_raw']
-    property var titles: [["Kuras dabar","Kuro vidurkis","Vidutinis greitis","Likęs nuotolis"],
+    property var titles: [["Kuras dabar","Kuro vidurkis","Testo greičio vid.","Likęs nuotolis"],
                           ["Greitis  /  kryptis","Padangos 1–4","Apšvietimas","Temp. / laikas / greitis"],
                           ["Durys 1–4","Bagažinė  /  stogas","Langai 1–4","Klimatas  /  oras"]]
     property var groups: [[[22,23],[2,3,4,5],[0,1],[19,20,21]],[[6,7,8,9],[10,15],[11,12,13,14],[16,17,18]]]
@@ -19,6 +19,37 @@ Item {
         var fields = groups[group-1][i], parts = []
         for (var j=0; j<fields.length; j++) parts.push(extra[fields[j]])
         return parts.join("   ")
+    }
+    function motionText() {
+        if (!hasData) return "–"
+        var speed = host.extraMask & (1<<24) ? "≈"+host.speed_kmh_est+" km/h" : "–"
+        var angle = host.heading_raw
+        var valid = host.motionStatus === 1 && (host.extraMask & (1<<23)) && angle >= 0 && angle <= 3600
+        return speed+"   "+(valid ? host.fmt((angle%3600)/10,1)+"°" : "–")
+    }
+    function tripText(i) {
+        if (!hasData) return "–"
+        if (i < 2) {
+            var n = dataRow[i][0]
+            if (n === 0) return "Nepatvirtinta"
+            return n > 0 && n < 10000 ? "Kodas "+n : "–"
+        }
+        if (i === 2) return host.extraMask & (1<<25) ? "≈"+host.fmt(host.test_avg_kmh_x10_est/10,1)+" km/h" : "–"
+        return value(i)
+    }
+    function motionSummary() {
+        if (!(host.extraMask & (1<<26))) return "Laukiama greičio duomenų"
+        return "Greičio įrašai  "+host.test_speed_samples+"    ·    Maks. ≈"+host.test_peak_kmh_est+" km/h"
+    }
+    function displayCodes(i) {
+        if (!hasData) return "–"
+        if (group === 1 && i === 0) return motionText()
+        if (group === 1 && i === 1) {
+            var tyres = []
+            for (var k=2; k<6; ++k) tyres.push(extra[k] === "255" ? "–" : extra[k])
+            return tyres.join("   ")
+        }
+        return codes(i)
     }
     property string lastRow: ""
     property bool hasData: dataRow.length === 4
@@ -64,7 +95,7 @@ Item {
             return
         }
         var fresh = [[host.rawFuel,host.fuelUnit],[host.rawMean,host.fuelUnit],
-                     [host.rawSpeed,host.speedUnit],[host.rawRange,host.rangeUnit]]
+                     [host.extraMask & (1<<24) ? host.speed_kmh_est : -1,host.speedUnit],[host.rawRange,host.rangeUnit]]
         var values = []
         for (var i=0; i<names.length; ++i)
             values.push((host.extraMask & (1<<i)) ? String(host[names[i]]) : "–")
@@ -84,12 +115,7 @@ Item {
             if (dataRow[i][1] === 0) return n+" km"
             if (dataRow[i][1] === 1) return n+" mi"
         }
-        return n === 0 ? "0 ?" : String(n)
-    }
-    function unitCode(i) {
-        if (!hasData) return "–"
-        var n = dataRow[i][1]
-        return n < 0 || n > (i < 2 ? 3 : 1) ? "?" : String(n)
+        return n === 0 ? "–" : String(n)
     }
     onVisibleChanged: if (!visible) cancel()
     Timer { interval: 1000; repeat: true; running: diag.busy; onTriggered: diag.sample() }
@@ -110,7 +136,7 @@ Item {
         color: error ? yellow : green
     }
     Label { x: 36; y: 174; text: "Rodmuo"; size: 20; color: dim }
-    Label { x: 315; width: 397; horizontalAlignment: Text.AlignRight; y: 174; text: group ? "„Sensus“ kodai" : "Reikšmė     /     Vieneto kodas"; size: 20; color: dim }
+    Label { x: 315; width: 397; horizontalAlignment: Text.AlignRight; y: 174; text: group === 2 ? "„Sensus“ kodai" : "Reikšmė"; size: 20; color: dim }
     Repeater {
         model: 4
         Item {
@@ -118,18 +144,18 @@ Item {
             Rectangle { x: 36; width: 676; height: 1; color: "#405569" }
             Label { x: 36; height: 59; text: diag.titles[diag.group][index]; size: text.length>18 ? 23 : 26 }
             Label {
-                x: 328; width: diag.group ? 384 : 217; height: 59
-                horizontalAlignment: diag.group ? Text.AlignRight : Text.AlignHCenter
-                text: diag.group ? diag.codes(index) : diag.value(index)
+                x: 328; width: 384; height: 59
+                horizontalAlignment: Text.AlignRight
+                text: diag.group ? diag.displayCodes(index) : diag.tripText(index)
                 size: text.length > 21 ? 19 : text.length > 14 ? 24 : 30
-                color: text === "0 ?" ? diag.yellow : diag.green
+                color: text === "Nepatvirtinta" || text.indexOf("Kodas ") === 0 ? diag.yellow : diag.green
             }
-            Label { visible: !diag.group; x: 570; width: 140; height: 59; text: diag.unitCode(index); size: 24; color: diag.dim }
         }
     }
     Label {
         width: 748; y: 450; size: 20; color: dim
-        text: !hasData || !group ? "AF85 / AF86 neskaitomi  ·  " + (host.eventLibrary === 1 ? "NDeviceLib failas rastas" : host.eventLibrary === -1 ? "NDeviceLib failo nematyti" : "Biblioteka netikrinta") :
+        text: !hasData ? "AF85 / AF86 neskaitomi  ·  " + (host.eventLibrary === 1 ? "NDeviceLib failas rastas" : host.eventLibrary === -1 ? "NDeviceLib failo nematyti" : "Biblioteka netikrinta") :
+              group === 0 ? motionSummary() :
               group === 1 ? (host.motionStatus === 1 ? "Gautas judėjimo įrašas" : host.motionStatus === 0 ? "Naujo judėjimo įrašo nėra" : "Judėjimo duomenys neprieinami") :
               host.extensionStatus === 1 ? "Gauti visi salono laukai" : host.extensionStatus === 2 ? "Gauta dalis salono laukų" : "Salono duomenys neprieinami"
     }
@@ -165,13 +191,13 @@ Item {
     Label {
         x: 27; width: 694; y: 576; size: 22; color: error ? yellow : "#e4f2ff"
         text: error ? ["","Biblioteka nepasiekiama","Sąsaja nepalaikoma","Nėra atsako","Neatpažintas duomenų formatas","Bandymas nutrauktas","Nėra ryšio su „Sensus“"][-error] :
-              hasData ? "Pokyčių: "+changes+"    ·    0 ? – nulis arba nėra duomenų" : "Bandyk tik pastatęs automobilį"
+              hasData ? (group === 0 ? "Kuro nulio patvirtinti negalime. Kuro kodai be mastelio." : "Pasikeitusių įrašų skaičius  "+changes) : "Bandyk tik pastatęs automobilį"
     }
     Label {
         width: 748; y: 611; size: 22; color: host.usbStatus < 0 ? yellow : host.usbStatus > 0 ? green : dim
         text: host.usbStatus > 0 ? "Įrašyta į USB · XC90-test-"+host.usbStatus+".csv" :
               host.usbStatus < 0 ? ["","Prijunk USB atmintuką ir bandyk dar kartą","Palik prijungtą vieną USB atmintuką","USB įrašymo klaida. Patikrink atmintuką.","Nėra įrašų","USB jau yra 99 žurnalai","Nepavyko išsaugoti. Pakartok."][-host.usbStatus] :
-              diag.group ? "Brūkšnys – rodmens nėra. Skaičiai neperskaičiuoti." : "Kuro ir greičio reikšmės neperskaičiuotos"
+              diag.group === 2 ? "Salono kodai pateikti be perskaičiavimo" : "≈ Greičio mastelis dar nepatvirtintas šiame XC90"
     }
     Key {
         x: 36; y: 654; width: 330; height: 84; selected: true
