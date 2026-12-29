@@ -51,23 +51,40 @@ check('sent','Bus kartojama')
 root.setProperty('syncState',3)
 check('sent','Išsiųsta 12/12')
 check('complete',True)
-assert root.code(-1)=='–' and root.code(45)=='Kodas 45'
+check('fuelSource','')
+root.setProperty('rawFuel',45)
+check('fuelSource','Qt')
+check('currentText','Kodas 45')
+root.setProperty('apsStatus',1)
+root.setProperty('apsCurrent',0)
+root.setProperty('apsAverage',97)
+check('fuelSource','APS')
+check('currentText','–')
+check('averageText','Kodas 97')
+root.setProperty('apsCurrent',90)
+check('currentText','Kodas 90')
 root.setProperty('syncState',4)
 check('sent','Neišsiųsta')
 root.setProperty('reading',-4)
 check('remaining','–')
-assert root.code(45)=='–'
+check('currentText','Kodas 90')
+save('aps')
+root.setProperty('apsStatus',-1)
+check('currentText','–')
+check('fuelSource','')
 print('OK: tile, full screen, missing readings, delivery outcome')
 
 import json, subprocess
 subprocess.run(['c++','-std=c++17',str(base/'test_webhook.cpp'),'-o',str(out/'webhook-test')],check=True)
 synthetic=json.loads(subprocess.check_output([out/'webhook-test'],timeout=5))
 assert len(synthetic['samples'])==12
-assert set(synthetic['samples'][-1])=={'elapsed_ms','status'}
+assert synthetic['samples'][-1]==dict(elapsed_ms=11000,status=-4,aps_status=1,
+    aps_current_raw=90,aps_average_raw=97,aps_unit_raw=0)
+assert 'aps_current_raw' not in synthetic['samples'][1]
 assert set(synthetic)=={'version','ndevicelib_file','af85_status','af86_status','samples'}
 print('OK: webhook transport formatting, field selection, valid JSON and error response checks')
 
 assert synthetic['samples'][0]['tyre1_raw']==2
 assert 'door1_raw' not in synthetic['samples'][1]
 assert synthetic['samples'][0]['heading_raw']==23
-assert len(synthetic['samples'][0])==41
+assert len(synthetic['samples'][0])==45

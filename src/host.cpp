@@ -9,6 +9,7 @@
 #include "trip.h"
 #include "testlog.h"
 #include "sync.h"
+#include "aps_fuel.h"
 enum { SCREEN_W = 768, SCREEN_H = 1024 };
 
 void operator delete(void *) noexcept {}                 /* Qt objects here live as long as the process */
@@ -121,16 +122,29 @@ public:
   // The host drives both tile and full screen. Repainting or expanding must
   // not restart sampling or upload the same group a second time.
   bool active=false, waiting=false, firstPost=false;
+  trip::Change change{};
+  bool followup=false;
   DWORD lastSample=0;
   unsigned generation=0, outgoing=0;
   void publishStatus() {
     if(outgoing==generation) {
+      if(followup) { set("changeState",hook::state); return; }
       set("syncError",hook::error);
       set("syncState",hook::state);
     }
   }
   void sendPending() {
-    if(!waiting || hook::busy()) return;
+    if(hook::busy()) return;
+    if(!waiting) {
+      if(change.pending && !change.done && outgoing==generation && hook::state==hook::SENT) {
+        followup=true;
+        hook::upload(&change);
+        change.done=true;
+        change.pending=false;
+        publishStatus();
+      }
+      return;
+    }
     waiting=false;
     outgoing=generation;
     set("sendingCount",int(testlog::count));
@@ -143,6 +157,9 @@ public:
       ++generation;
       active=true;
       firstPost=false;
+      change={};
+      followup=false;
+      set("changeState",0);
       waiting=false;
       set("sendingCount",0);
       set("syncError",0);
@@ -154,6 +171,12 @@ public:
     trip::Record r={};
     trip::Extra extra={};
     int status=trip::sample(r,extra);
+    // Qt can legitimately return zeroes or fail completely while APS works.
+    extra.aps=aps::read(g_base);
+    const trip::Fuel &a=extra.aps;
+    set("apsStatus",a.status);
+    set("apsCurrent",a.has(trip::CURRENT) ? a.current : -1);
+    set("apsAverage",a.has(trip::AVERAGE) ? a.average : -1);
     set("distanceUnit",r.distanceUnit);
     set("distanceLeft",status==1 && r.range>=0 && r.range<10000 &&
         (r.distanceUnit==0 || r.distanceUnit==1) ? r.range : -1);
@@ -171,7 +194,8 @@ public:
       set("readings",int(testlog::count));
       if(!firstPost || testlog::count==12) waiting=true;
       firstPost=true;
-    }
+      change.before=a;
+    } else change.observe(a,now-testlog::start);
   }
   void begin()
   {

@@ -16,6 +16,30 @@ class TripSim(sim.TileSim):
         print('TEST: refused outgoing HTTPS')
         return 0
 
+    def q_0APS_UserDataSetting(self,this,*args):
+        assert not getattr(self,'settings',0) and this%8==0
+        self.settings=this
+        self.apsReads=getattr(self,'apsReads',0)+1
+        return super().q_0APS_UserDataSetting(this,*args)
+
+    def q_1APS_UserDataSetting(self,this,*args):
+        assert self.settings==this
+        self.settings=0
+        print('TEST: APS closed')
+        return 0
+
+    def q_GetAvgFuelConsumption_APS_UserDataSetting(self,this,*args):
+        assert this==self.settings
+        return 97
+
+    def q_GetCurrentFuelConsumption_APS_UserDataSetting(self,this,*args):
+        assert this==self.settings
+        return (0,90,506)[min(self.apsReads-1,2)]
+
+    def q_GetFuelConsumptionUnit_APS_UserDataSetting(self,this,*args):
+        assert this==self.settings
+        return 0xab00
+
     def q_GetInstance_QVICIFCarSignal(self,*args):
         print('TEST: instance')
         return 0x7011
@@ -30,7 +54,7 @@ class TripSim(sim.TileSim):
         self.reads = getattr(self,'reads',0)+1
         print('TEST: read',self.reads)
         if self.reads != 3:
-            self.wr(output,struct.pack('<10i',1,0x03020100,4,0,0,0,43,51,60+self.reads,337))
+            self.wr(output,struct.pack('<10i',1,0x03020100,4,0,0,0,0,51,0,337))
         else:
             self.wr(output,bytes(12))  # inconsistent record
         return output
@@ -71,7 +95,7 @@ class TripSim(sim.TileSim):
     def q_setProperty_QObject(self,o,name,v,*args):
         result = super().q_setProperty_QObject(o,name,v,*args)
         key = self.cstr(name).decode()
-        if key in ('syncState','syncError','reading','sendingCount'):
+        if key in ('apsStatus','apsCurrent','apsAverage','syncState','syncError','reading','sendingCount'):
             code=struct.unpack('<i',struct.pack('<I',self.props[key]))[0]
             print('TEST:',key,code)
         return result

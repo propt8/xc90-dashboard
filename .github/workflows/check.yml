@@ -29,9 +29,16 @@ jobs:
       - name: Test QML, package and simulated window lifecycle
         run: |
           python test_ui.py
+          c++ -std=c++17 test_counters.cpp -o build/counters && build/counters
+          c++ -std=c++17 -I"$RUNNER_TEMP/sensus-slint/apps/slint-showcase/host" test_sync.cpp -o build/sync-test && build/sync-test
           if test -d packages; then
             python "$RUNNER_TEMP/SPAppstore/tools/repo-tool.py" check .
-            xvfb-run -a python test_native.py "$RUNNER_TEMP/sensus-slint"
+            # Source-only development branches intentionally keep the last published index.
+            published=$(python -c 'import json; print(json.load(open("spappstore.json"))["apps"][0]["version"])')
+            source_version=$(awk '/^VersionName / {print $3}' app.conf)
+            if test "$published" = "$source_version"; then
+              xvfb-run -a python test_native.py "$RUNNER_TEMP/sensus-slint"
+            fi
           fi
           python build.py "$RUNNER_TEMP/SPAppstore" "$RUNNER_TEMP/sensus-slint"
           xvfb-run -a python test_native.py "$RUNNER_TEMP/sensus-slint"

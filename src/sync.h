@@ -21,7 +21,7 @@ static bool busy() { return state==SENDING || state==RETRY; }
 static void finish(int outcome) {
   if(registered) net_give_back();
   registered=running=false;
-  // Reuse the exact serialized 12 records. The next batch must never replace
+  // Reuse the exact serialized request. The next batch must never replace
   // a request being retried, and the first report is included in the full one.
   if(outcome && outcome!=ADDRESS && retries) {
     since=GetTickCount();
@@ -46,10 +46,10 @@ static void attempt() {
   if(!registered) { finish(PERMIT); return; }
   error=0; state=SENDING; since=GetTickCount();
 }
-static void upload() {
+static void upload(const trip::Change *change=nullptr) {
   if(busy()) return;
   retries=testlog::count==12 ? sizeof delayMs/sizeof delayMs[0] : 0;
-  if(!prepare(label,hostname,request)) { finish(ADDRESS); return; }
+  if(!prepare(label,hostname,request,change)) { finish(ADDRESS); return; }
   attempt();
 }
 static void hide() {

@@ -29,6 +29,11 @@ extern "C" int host_thread(DWORD (*f)(void *),void *arg) { f(arg); return 1; }
 extern "C" int hook_https(const char *,const char *req,char *res,unsigned cap) {
   ++posts;
   if(posts==1) { first=req; return -1; }
+  if(posts==4) {
+    assert(strstr(req,"aps_change") && strstr(req,"aps_current_raw\":90"));
+    assert(!strstr(req,"door1_raw") && !strstr(req,"speed_raw"));
+    return snprintf(res,cap,"HTTP/1.1 204 No Content\r\n\r\n");
+  }
   assert(first==req);
   return snprintf(res,cap,"HTTP/1.1 %d result\r\n\r\n",posts==2?503:200);
 }
@@ -62,5 +67,12 @@ int main() {
   assert(state==FAILED && attempts==8 && error==PERMIT);
   upload(); hide(); step(60000);
   assert(!busy() && attempts==9 && !request.n);
+  permit=true;
+  trip::Change update{};
+  update.observe({1,90,97,0,7},80000);
+  upload(&update);
+  update.pending=false;
+  step(1); step(1);
+  assert(state==SENT && releases==4 && posts==4);
   puts("OK: 12 records preserved, recovery, bounded retries, timer wrap and cancellation");
 }

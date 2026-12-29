@@ -12,12 +12,21 @@ Item {
     property int full: 0
     signal wantsFullScreen()
     property int syncState: 0
+    property int changeState: 0
     property int syncError: 0
     property int reading: 0
     property int sendingCount: 0
     property int readings: 0
     property int distanceLeft: -1
     property int distanceUnit: -1
+    property int apsStatus: 0
+    property int apsCurrent: -1
+    property int apsAverage: -1
+    property bool hasAps: apsStatus===1 && (usable(apsCurrent) || usable(apsAverage))
+    property bool hasQtFuel: received && (usable(rawFuel) || usable(rawMean))
+    property string fuelSource: hasAps ? "APS" : hasQtFuel ? "Qt" : ""
+    property string currentText: fuelCode(hasAps ? apsCurrent : rawFuel)
+    property string averageText: fuelCode(hasAps ? apsAverage : rawMean)
     property int rawFuel: -1
     property int rawMean: -1
     property int fuelUnit: -1
@@ -36,7 +45,8 @@ Item {
     property color sentColor: complete ? aqua : (syncState===4 || syncState===5) ? "#ffc77a" : ice
     property string issue: ["","Nėra ryšio","TLS klaida","Serverio atsakymo klaida","Ryšys neleidžiamas","Nėra adreso"][syncError] || ""
     function kmh(v) { return received && v>=0 ? "≈"+v+" km/h" : "–" }
-    function code(v) { return received && v>0 ? "Kodas "+v : "–" }
+    function usable(v) { return v>0 && v<10000 }
+    function fuelCode(v) { return fuelSource!=="" && usable(v) ? "Kodas "+v : "–" }
     Rectangle {
         x: root.placeX; y: root.placeY-root.banner
         width: root.placeWidth; height: root.banner; visible: height > 0
@@ -62,8 +72,8 @@ Item {
             Label { x: 380; y: 90; width: 338; text: kmh(speed); color: ice; size: 48 }
             Label { x: 380; y: 162; width: 338; text: "Greitis"; color: muted; size: 24 }
             Label { width: 748; y: 213; size: 21; color: muted
-                text: !received ? "Nėra duomenų" : (rawFuel>0 || rawMean>0) ?
-                    "Kuro kodai    "+code(rawFuel)+"   /   "+code(rawMean) : "Patikimų l/100 km ir kWh duomenų nėra" }
+                text: fuelSource!=="" ? "Kuro duomenys ("+fuelSource+")    "+currentText+"   /   "+averageText :
+                    "Sąnaudų rodmenų dar nėra" }
             Key { x: 34; y: 254; width: 680; height: 76; label: "Visas ekranas    ›"; selected: true; onTapped: root.wantsFullScreen() }
         }
         Item {
@@ -93,24 +103,26 @@ Item {
             }
             Label { width: 748; y: 413; size: 20; color: muted; text: "Greičio suvestinė nuo lango atidarymo" }
             Repeater {
-                model: ["Benzinas dabar","Benzino vidurkis","Elektra ir rekuperacija"]
+                model: ["Kuro rodmuo","Vidurkio laukas","Elektra ir rekuperacija"]
                 Item {
                     x: 36; y: 469+index*59; width: 676; height: 59
                     Rectangle { width: 676; height: 1; color: rule }
                     Label { height: 59; size: 25; text: modelData }
                     Label { x: 368; width: 308; horizontalAlignment: Text.AlignRight; height: 59; size: 25; color: muted
-                        text: index===0 ? code(rawFuel) : index===1 ? code(rawMean) : "–" }
+                        text: index===0 ? currentText : index===1 ? averageText : "–" }
                 }
             }
-            Label { width: 748; y: 666; text: reading<0 ? "„Sensus“ klaida E"+(-reading) : !received ? "Laukiama automobilio" :
-                    rawFuel>0 || rawMean>0 ? "Kuro kodų mastelis nežinomas. kWh nepasiekiamos." : "Patikimų l/100 km ir kWh duomenų nėra."
+            Label { width: 748; y: 666; text: fuelSource!=="" ? fuelSource+" · Kuro skalė nepatvirtinta. kWh nepasiekiamos." :
+                    reading<0 ? "„Sensus“ klaida E"+(-reading)+" · APS "+apsStatus : "Patikimų l/100 km ir kWh duomenų nėra."
                 color: muted; size: 22 }
             Rectangle {
                 x: 36; y: 727; width: 676; height: 102; radius: 10; color: "#142839"
                 Rectangle { x: 21; y: 26; width: 13; height: 13; radius: 7; color: sentColor }
                 Label { x: 50; y: 15; size: 26; color: sentColor; text: sent }
                 Label { x: 310; y: 19; width: 340; horizontalAlignment: Text.AlignRight; size: 22; color: muted; text: "Surinkta   "+readings+"/12" }
-                Label { x: 50; y: 58; color: muted; size: 21; text: syncState===4 || syncState===5 ? issue : syncState===3 && sendingCount===1 ? "Pirmas įrašas išsiųstas" : "webhook.cool   ·   Viešas žurnalas" }
+                Label { x: 50; y: 58; color: muted; size: 21; text: changeState===3 ? "Kuro pokytis išsiųstas" : changeState===4 ? "Kuro pokytis neišsiųstas" :
+                    changeState===5 ? "Kuro pokytį siųsime dar kartą" : changeState===2 ? "Siunčiamas kuro pokytis…" :
+                    syncState===4 || syncState===5 ? issue : syncState===3 && sendingCount===1 ? "Pirmas įrašas išsiųstas" : "webhook.cool   ·   Viešas žurnalas" }
             }
         }
     }

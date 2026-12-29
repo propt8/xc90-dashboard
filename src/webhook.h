@@ -1,5 +1,6 @@
 #pragma once
 #include "version.h"
+#include "fuel_change.h"
 // No arbitrary URL, redirects, authorization headers or diagnostic body logging.
 namespace hook {
 struct Message {
@@ -33,29 +34,44 @@ static bool valid(const char *label) {
   }
   return true;
 }
-static bool prepare(const char *label,Message &host,Message &req) {
+static void fuelFields(Message &body,const trip::Fuel &a) {
+  body.field("aps_status",a.status);
+  if(a.has(trip::CURRENT)) body.field("aps_current_raw",a.current);
+  if(a.has(trip::AVERAGE)) body.field("aps_average_raw",a.average);
+  if(a.has(trip::UNIT)) body.field("aps_unit_raw",a.unit);
+}
+static bool prepare(const char *label,Message &host,Message &req,const trip::Change *change=nullptr) {
   if(!valid(label)||!testlog::count||testlog::count>12) return false;
   Message body={};
-  body.add("{\"version\":\"" XC90_VERSION "\",\"ndevicelib_file\":\"");
-  body.add(testlog::library==1?"visible":"not_visible");
-  body.add("\",\"af85_status\":\"no_reader\",\"af86_status\":\"no_reader\",\"samples\":[");
-  for(unsigned i=0;i<testlog::count;++i) {
-    const testlog::Sample &s=testlog::rows[i];
-    if(i) body.add(",");
-    body.add("{\"elapsed_ms\":"); body.number((int)s.ms);
-    body.field("status",s.status);
-    if(s.status==1) {
-      const trip::Record &r=s.trip;
-      body.field("current_fuel_raw",r.currentFuel); body.field("avg_fuel_raw",r.averageFuel);
-      body.field("avg_speed_raw",r.averageSpeed); body.field("range_raw",r.range);
-      body.field("fuel_unit",r.fuelUnit); body.field("speed_unit",r.speedUnit);
-      body.field("range_unit",r.distanceUnit);
-      body.field("extension_status",s.extra.extensionStatus);
-      body.field("motion_status",s.extra.motionStatus);
-      for(int k=0;k<trip::FIELDS;++k)
-        if(s.extra.has(k)) body.field(trip::names[k],s.extra.values[k]);
-    }
+  if(change) {
+    if(!change->pending || testlog::count!=12) return false;
+    body.add("{\"version\":\"" XC90_VERSION "\",\"kind\":\"aps_change\",\"samples\":[{\"elapsed_ms\":");
+    body.number((int)change->elapsed);
+    fuelFields(body,change->after);
     body.add("}");
+  } else {
+    body.add("{\"version\":\"" XC90_VERSION "\",\"ndevicelib_file\":\"");
+    body.add(testlog::library==1?"visible":"not_visible");
+    body.add("\",\"af85_status\":\"no_reader\",\"af86_status\":\"no_reader\",\"samples\":[");
+    for(unsigned i=0;i<testlog::count;++i) {
+      const testlog::Sample &s=testlog::rows[i];
+      if(i) body.add(",");
+      body.add("{\"elapsed_ms\":"); body.number((int)s.ms);
+      body.field("status",s.status);
+      fuelFields(body,s.extra.aps);
+      if(s.status==1) {
+        const trip::Record &r=s.trip;
+        body.field("current_fuel_raw",r.currentFuel); body.field("avg_fuel_raw",r.averageFuel);
+        body.field("avg_speed_raw",r.averageSpeed); body.field("range_raw",r.range);
+        body.field("fuel_unit",r.fuelUnit); body.field("speed_unit",r.speedUnit);
+        body.field("range_unit",r.distanceUnit);
+        body.field("extension_status",s.extra.extensionStatus);
+        body.field("motion_status",s.extra.motionStatus);
+        for(int k=0;k<trip::FIELDS;++k)
+          if(s.extra.has(k)) body.field(trip::names[k],s.extra.values[k]);
+      }
+      body.add("}");
+    }
   }
   body.add("]}");
   host.add(label); host.add(".webhook.cool");

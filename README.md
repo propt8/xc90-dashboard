@@ -1,6 +1,8 @@
 # XC90 Dashboard • T8
 
-**0.9.1-beta · asmeninis paketas · IHU 3.2**
+**0.10.0-dev · kūrimo šaka · IHU 3.2**
+
+Naujas [APS kuro skaitymas ir bandymų ribos](docs/sensus.md) tikrinami kompiuteryje. „Homebrew“ kataloge tebėra 0.9.1-beta. Naujas paketas automobiliui nepaskelbtas. Toliau nurodyta, kaip veikia paskelbtas paketas.
 
 **Privatumas.** Šiam automobiliui paruoštas viešas paketas, matomame lange automatiškai siunčiantis duomenis į iš anksto nurodytą viešą „webhook.cool“ dėžutę. Adresą galima perskaityti pakete. Kiti gali matyti ir siųsti pranešimus. Nenaudok šio paketo svetimame automobilyje. Norėdamas naudoti savo adresą arba visai nesiųsti duomenų, susikompiliuok atskirą kopiją.
 
@@ -35,6 +37,7 @@ python -m pip install ziglang==0.17.1 pillow PySide6-Essentials unicorn==2.1.4 g
 python build.py ../SPAppstore ../sensus-slint
 xvfb-run -a python test_native.py ../sensus-slint
 python test_ui.py
+c++ -std=c++17 test_counters.cpp -o build/counters && build/counters
 c++ -std=c++17 -I../sensus-slint/apps/slint-showcase/host test_sync.cpp -o build/sync-test && build/sync-test
 c++ -std=c++17 test_webhook.cpp -o build/webhook-test && build/webhook-test
 python ../SPAppstore/tools/repo-tool.py check .

@@ -26,7 +26,14 @@ static const char *const names[]={
   "speed_kmh_est","test_avg_kmh_x10_est","test_peak_kmh_est","test_speed_samples","current_fuel_state","avg_fuel_state"
 };
 static_assert(sizeof names/sizeof *names==FIELDS && FIELDS<32,"field names and mask");
+enum FuelField { CURRENT=1, AVERAGE=2, UNIT=4 };
+struct Fuel {
+  int status, current, average, unit;
+  unsigned present;
+  bool has(FuelField field) const { return status==1 && (present&field); }
+};
 struct Extra {
+  Fuel aps;
   int values[FIELDS];
   unsigned mask;
   int extensionStatus,motionStatus;
