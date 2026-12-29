@@ -124,7 +124,7 @@ static bool bounded(Info read,unsigned char (&storage)[512],unsigned size) {
   for(unsigned i=size;i<sizeof storage;++i) if(storage[i]!=0xa5) return false;
   return true;
 }
-static int sample(Record &out,Extra &extra) {
+static int snapshot(Record &out) {
   int rc=setup();
   if(rc!=1) return rc;
   alignas(8) unsigned char storage[512];
@@ -135,6 +135,11 @@ static int sample(Record &out,Extra &extra) {
     if(word==0xa5a5a5a5u) return -4;
   }
   memcpy(&out,storage,sizeof out);
+  return 1;
+}
+static int sample(Record &out,Extra &extra) {
+  int rc=snapshot(out);
+  if(rc!=1) return rc;
   if(first) { first=false; units(); motion(); }
   extra=defaults;
   if((unsigned)out.light0!=0xa5a5a5a5u) extra.put(LIGHT0,out.light0);
@@ -142,6 +147,7 @@ static int sample(Record &out,Extra &extra) {
   for(int i=0;i<4;i++) if(out.tyre[i]!=0xa5) extra.put(TYRE1+i,out.tyre[i]);
   extra.extensionStatus=-1;
   if(readExtension) {
+    alignas(8) unsigned char storage[512];
     extra.extensionStatus=-4;
     if(bounded(readExtension,storage,sizeof(Extension))) {
       // Ignore the spare byte. A canary in a field is ambiguous, so omit that field.

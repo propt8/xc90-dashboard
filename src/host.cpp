@@ -170,6 +170,7 @@ public:
     testlog::record(result,r,extra);
     if(result!=1 || testlog::count>=12) trip::stop();
     if (result == 1) {
+      publishRange(r);
       set("rawFuel", r.currentFuel);
       set("rawMean", r.averageFuel);
       set("rawSpeed", r.averageSpeed);
@@ -212,6 +213,7 @@ protected:
         if (blank < 500) settle = SETTLE;
       }
     }
+    if(shown && !changing && beats%250==0 && !__atomic_load_n(&trip::listening,__ATOMIC_ACQUIRE)) refreshRange();
     if (beats % 50 == 0) guard_beat();
   }
 
@@ -234,6 +236,17 @@ private:
     put(l);
   }
 
+  // Only the distance-to-empty field is published to the overview. No
+  // subscriptions, log writes or uploads from this path.
+  void refreshRange() {
+    trip::Record r={};
+    if(trip::snapshot(r)==1) publishRange(r);
+    else set("distanceLeft",-1);
+  }
+  void publishRange(const trip::Record &r) {
+    set("distanceUnit",r.distanceUnit);
+    set("distanceLeft",r.range>=0 && r.range<10000 && (r.distanceUnit==0 || r.distanceUnit==1) ? r.range : -1);
+  }
   void put(const Layout &l)
   {
     bool visible = (l.state == TILE || l.state == FULL) && l.w > 0 && l.h > 0;
@@ -258,9 +271,9 @@ private:
     if (visible == shown) return;
     shown = visible;
     ihu_log(shown ? L"[host] shown" : L"[host] hidden");
-    if (!shown) { set("full",0); view->as<QWindow>()->hide(); return; }
+    if (!shown) { set("distanceLeft",-1); set("full",0); view->as<QWindow>()->hide(); return; }
     view->as<QWindow>()->show();
-    view->as<QWindow>()->requestActivate();
+    if (!changing) refreshRange();
   }
 
   QQuickView *view;

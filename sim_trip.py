@@ -21,6 +21,7 @@ class TripSim(sim.TileSim):
         return ret
 
     def emit(self,signal,*ints):
+        if signal=='readTrip': self.diagnostic=True
         if signal=='setHook':
             for n in [0,*b'test-23',1]:
                 super().emit('hookKey',n)
@@ -50,6 +51,10 @@ class TripSim(sim.TileSim):
 
     def q_GetInfo_QVICIFCarSignal(self,obj,output,*args):
         assert obj == 0x7011
+        if not getattr(self,'diagnostic',False):
+            self.wr(output,struct.pack('<10i',0,0,0,0,0,0,0,0,0,337))
+            return output
+        self.diagnostic=False
         self.reads = getattr(self,'reads',0)+1
         print('TEST: read',self.reads)
         if self.reads != 3:

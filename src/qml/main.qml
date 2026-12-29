@@ -68,16 +68,35 @@ Item {
     property color electric: "#72e5ce"
     property color petrol: "#85d5ff"
     property color muted: "#adbed0"
-    property int period: 0
+    property int distanceLeft: -1
+    property int distanceUnit: -1
+    property string remaining: distanceLeft < 0 ? "–" : distanceLeft+(distanceUnit===0 ? " km" : " mi")
     property int page: 0
-    property var samples: [[36.4,6.70,1.16],[216.4,31.82,10.15],[1152.8,142.54,64.68]]
-    property var own: [0,0,0]
-    property var trip: period === 3 ? own : samples[period]
-    property int powerRate: 24
-    property int fuelRate: 155
-    property real powerCost: trip[1]*powerRate/100
-    property real fuelCost: trip[2]*fuelRate/100
+    property var trip: [0,0,0]
+    property bool entered: trip[0] > 0
+    property int powerRate: -1
+    property int fuelRate: -1
+    property bool priced: entered && (!trip[1] || powerRate>=0) && (!trip[2] || fuelRate>=0)
+    property real powerCost: trip[1]*Math.max(0,powerRate)/100
+    property real fuelCost: trip[2]*Math.max(0,fuelRate)/100
     property real cost: powerCost+fuelCost
+    property var rates: ["",""]
+    property int rateField: 0
+    function editRate(k) {
+        var a = rates.slice(0), v = a[rateField]
+        if (k === 11) v = v.slice(0,-1)
+        else if (k === 9) { if (v.indexOf(".") < 0) v = (v || "0")+"." }
+        else {
+            var digit = k === 10 ? "0" : String(k+1)
+            v = v === "0" ? digit : v+digit
+        }
+        if (/^[0-9]{0,3}([.][0-9]{0,2})?$/.test(v)) {
+            a[rateField] = v; rates = a
+            var cents = v === "" ? -1 : Math.round(Number(v)*100)
+            if (rateField === 0) powerRate = cents
+            else fuelRate = cents
+        }
+    }
     property var draft: ["","",""]
     property int field: 0
     property bool valid: Number(draft[0]) > 0 && draft[1] !== "" && draft[2] !== ""
@@ -95,8 +114,7 @@ Item {
     }
     function applyTrip() {
         if (!valid) return
-        own = [Number(draft[0]),Number(draft[1]),Number(draft[2])]
-        period = 3
+        trip = [Number(draft[0]),Number(draft[1]),Number(draft[2])]
         page = 0
     }
 
@@ -118,11 +136,17 @@ Item {
             anchors.centerIn: parent
             width: 748; height: 340
             scale: Math.min(parent.width/width,parent.height/height)
-            Label { width: 748; y: 18; text: (period === 3 ? "Mano kelionė" : "DEMO   /   Pavyzdiniai duomenys") + "   ·   v" + Version.name; color: muted; size: 24 }
-            Label { y: 75; width: 374; text: per(trip[1],1); size: 68; color: electric }
-            Label { y: 75; x: 374; width: 374; text: per(trip[2],1); size: 68; color: petrol }
-            Label { y: 164; width: 374; text: "kWh/100 km" }
-            Label { y: 164; x: 374; width: 374; text: "l/100 km" }
+            Label { width: 748; y: 18; text: (entered ? "Mano kelionė" : "Likęs nuotolis") + "   ·   v" + Version.name; color: muted; size: 24 }
+            Label { y: 72; width: 748; visible: !entered; text: remaining; size: 74; color: electric }
+            Label { y: 170; width: 748; visible: !entered; text: distanceLeft < 0 ? "Nuotolio duomenų nėra" : "„Volvo“ kelionės kompiuteris"; color: muted; size: 24 }
+            Repeater {
+                model: ["kWh/100 km","l/100 km"]
+                Item {
+                    visible: entered; x: index*374; y: 75; width: 374
+                    Label { width: 374; text: per(trip[index+1],1); size: text.length>7 ? 40 : 68; color: index ? petrol : electric }
+                    Label { y: 89; width: 374; text: modelData }
+                }
+            }
             Key { x: 36; y: 230; width: 676; height: 92; selected: true; label: "Visas ekranas    ›"; onTapped: root.wantsFullScreen() }
         }
         Item {
@@ -134,8 +158,8 @@ Item {
             Label { x: 224; y: 36; text: "T W I N   E N G I N E"; color: muted; size: 18 }
             Label {
                 x: 420; width: 292; y: 13; size: 21; horizontalAlignment: Text.AlignRight
-                text: page === 3 ? "DIAGNOSTIKA" : page === 2 ? "RANKINĖ ĮVESTIS" : period === 3 ? "MANO DUOMENYS" : "DEMO"
-                color: period === 3 || page >= 2 ? electric : "#ffda8c"
+                text: page === 3 ? "DIAGNOSTIKA" : page === 2 ? "RANKINĖ ĮVESTIS" : page === 1 ? "MANO KAINOS" : entered ? "MANO KELIONĖ" : "AUTOMOBILIS"
+                color: electric
             }
             Label {
                 x: 420; width: 292; y: 44; size: 20; horizontalAlignment: Text.AlignRight
@@ -144,15 +168,10 @@ Item {
             Rectangle { x: 36; y: 86; width: 676; height: 1; color: "#405569" }
             Item {
                 visible: page === 0
-                Row {
-                    x: 36; y: 112; spacing: 6
-                    Repeater {
-                        model: ["Kelionė","7 dienos","30 dienų","Mano"]
-                        Key {
-                            width: 164; height: 74; label: modelData; selected: period === index
-                            onTapped: { if (index === 3 && own[0] === 0) page = 2; else period = index }
-                        }
-                    }
+                Rectangle {
+                    x: 36; y: 110; width: 676; height: 82; radius: 10; color: "#152c3b"
+                    Label { x: 21; height: 82; text: "Likęs nuotolis"; color: muted }
+                    Label { x: 307; width: 345; height: 82; horizontalAlignment: Text.AlignRight; text: remaining; size: 37; color: electric }
                 }
                 Repeater {
                     model: ["Elektra","Benzinas"]
@@ -165,46 +184,48 @@ Item {
                 }
                 Rectangle { x: 373; y: 226; width: 1; height: 198; color: "#405569" }
                 Rectangle { x: 36; y: 463; width: 676; height: 1; color: "#405569" }
+                Label { visible: !entered; y: 496; width: 748; text: "Automatinių sąnaudų duomenų nėra"; size: 29 }
+                Label { visible: !entered; y: 551; width: 748; text: "Įvesk atstumą, sunaudotas kWh ir litrus."; color: muted; size: 24 }
+                Key { visible: !entered; x: 36; y: 622; width: 676; height: 90; label: "Įvesti kelionę"; selected: true; onTapped: page = 2 }
                 Repeater {
                     model: [" km"," kWh"," l"]
-                    Label { width: 234; x: 23+234*index; y: 485; text: fmt(trip[index],2)+modelData; size: text.length > 11 ? 24 : 28 }
+                    Label { visible: entered; width: 234; x: 23+234*index; y: 485; text: fmt(trip[index],2)+modelData; size: text.length > 11 ? 24 : 28 }
                 }
-                Rectangle { x: 36; y: 540; width: 676; height: 1; color: "#405569" }
-                Label { x: 36; y: 564; text: "Kaina už 100 km"; color: muted }
-                Label { x: 36; y: 602; text: per(cost,2)+" €"; size: text.length > 10 ? 32 : 46 }
-                Label { x: 412; y: 564; width: 300; horizontalAlignment: Text.AlignRight; text: "Iš viso"; color: muted }
-                Label { x: 382; y: 602; width: 330; horizontalAlignment: Text.AlignRight; text: fmt(cost,2)+" €"; size: text.length > 10 ? 32 : 46 }
-                Rectangle {
-                    x: 36; y: 680; width: 676; height: 9; radius: 4; color: cost > 0 ? petrol : "#405569"
-                    Rectangle { height: 9; radius: 4; width: cost > 0 ? parent.width*powerCost/cost : 0; color: electric }
+                Rectangle { visible: entered; x: 36; y: 540; width: 676; height: 1; color: "#405569" }
+                Key { visible: entered && !priced; x: 36; y: 608; width: 676; height: 90; label: "Įvesti kainas"; onTapped: page=1 }
+                Item {
+                    visible: priced
+                    Label { x: 36; y: 564; text: "Kaina už 100 km"; color: muted }
+                    Label { x: 36; y: 602; text: per(cost,2)+" €"; size: text.length > 10 ? 32 : 46 }
+                    Label { x: 412; y: 564; width: 300; horizontalAlignment: Text.AlignRight; text: "Iš viso"; color: muted }
+                    Label { x: 382; y: 602; width: 330; horizontalAlignment: Text.AlignRight; text: fmt(cost,2)+" €"; size: text.length > 10 ? 32 : 46 }
+                    Rectangle {
+                        x: 36; y: 680; width: 676; height: 9; radius: 4; color: cost > 0 ? petrol : "#405569"
+                        Rectangle { height: 9; radius: 4; width: cost > 0 ? parent.width*powerCost/cost : 0; color: electric }
+                    }
+                    Label { x: 36; y: 706; text: "Elektra  "+fmt(powerCost,2)+" €"; size: 23; color: electric }
+                    Label { x: 376; width: 336; horizontalAlignment: Text.AlignRight; y: 706; text: "Benzinas  "+fmt(fuelCost,2)+" €"; size: 23; color: petrol }
+                    MouseArea { x: 24; y: 544; width: 700; height: 205; onClicked: page = 1 }
                 }
-                Label { x: 36; y: 706; text: "Elektra  "+fmt(powerCost,2)+" €"; size: 23; color: electric }
-                Label { x: 376; width: 336; horizontalAlignment: Text.AlignRight; y: 706; text: "Benzinas  "+fmt(fuelCost,2)+" €"; size: 23; color: petrol }
-                MouseArea { x: 24; y: 544; width: 700; height: 205; onClicked: page = 1 }
             }
             Item {
-                visible: page === 1
+                visible: page === 1 || page === 2
                 Repeater {
-                    model: ["Elektra","Benzinas"]
+                    model: ["Elektra, €/kWh","Benzinas, €/l"]
                     Item {
-                        x: 36; y: 124+index*215
-                        Label { text: modelData; size: 30; color: index ? petrol : electric }
-                        Key { y: 63; width: 125; height: 106; label: "−"; size: 56; enabled: (index ? fuelRate : powerRate)>0; onTapped: { if(index) fuelRate--; else powerRate-- } }
-                        Label { x: 125; y: 63; height: 106; width: 426; text: fmt((index ? fuelRate : powerRate)/100,2)+(index ? " €/l" : " €/kWh"); size: 45 }
-                        Key { x: 551; y: 63; width: 125; height: 106; label: "+"; size: 50; enabled: (index ? fuelRate : powerRate)<999; onTapped: { if(index) fuelRate++; else powerRate++ } }
+                        visible: page === 1; x: 36+342*index; y: 113
+                        Label { width: 334; text: modelData; color: muted; size: 24 }
+                        Key {
+                            width: 334; height: 86; y: 44; selected: rateField === index
+                            label: rates[index].replace(".",",") || "–"; size: 36
+                            onTapped: rateField = index
+                        }
                     }
                 }
-                Label { x: 36; y: 564; text: "Kaina už 100 km"; color: muted }
-                Label { x: 36; y: 606; text: per(cost,2)+" €"; size: text.length > 10 ? 32 : 46 }
-                Key { x: 456; y: 568; width: 257; height: 90; label: "Atkurti kainas"; onTapped: { powerRate = 24; fuelRate = 155 } }
-                Label { width: 748; y: 701; text: "Įkrovimo nuostoliai neįskaičiuoti"; size: 23; color: muted }
-            }
-            Item {
-                visible: page === 2
                 Repeater {
                     model: ["Atstumas, km","Elektra, kWh","Benzinas, l"]
                     Item {
-                        x: 36+228*index; y: 113
+                        visible: page === 2; x: 36+228*index; y: 113
                         Label { width: 220; text: modelData; color: muted; size: 24 }
                         Key {
                             width: 220; height: 86; y: 44; selected: field === index
@@ -217,10 +238,11 @@ Item {
                     x: 36; y: 270; columns: 3; spacing: 8
                     Repeater {
                         model: ["1","2","3","4","5","6","7","8","9",",","0","Trinti"]
-                        Key { width: 220; height: 82; label: modelData; size: 35; onTapped: root.edit(index) }
+                        Key { width: 220; height: 82; label: modelData; size: 35; onTapped: { if (page===1) root.editRate(index); else root.edit(index) } }
                     }
                 }
-                Key { x: 36; y: 647; width: 676; height: 90; enabled: valid; selected: true; label: valid ? "Skaičiuoti" : "Įvesk km, kWh ir litrus"; onTapped: root.applyTrip() }
+                Key { visible: page === 1; x: 36; y: 647; width: 676; height: 90; selected: true; label: "Grįžti į sąnaudas"; onTapped: page = 0 }
+                Key { visible: page === 2; x: 36; y: 647; width: 676; height: 90; enabled: valid; selected: true; label: valid ? "Skaičiuoti" : "Įvesk km, kWh ir litrus"; onTapped: root.applyTrip() }
             }
             Diagnostics { id: diagnosticsPage; host: root; objectName: "diagnostics"; visible: page === 3; width: 748; height: 748 }
             Row {

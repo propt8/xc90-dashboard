@@ -6,18 +6,28 @@
     {
       "id": "0x000000D8",
       "name": "XC90 Dashboard",
-      "version": "0.7.2-beta",
-      "versionCode": 8,
-      "summary": "XC90 T8. Įsimena „webhook.cool“ adresą ir siunčia žurnalą po testo. Greičio suvestinė, CSV. kWh ir rekuperacija dar neprieinami. Bandykite stovėdami.",
+      "version": "0.8.0-beta",
+      "versionCode": 9,
+      "summary": "XC90 T8. Navigacijos plytelė vietoje bendros su „CarPlay“. Likęs nuotolis iš automobilio, sąnaudos iš tavo įvesties. Įsimena „webhook.cool“ adresą.",
       "author": "propt8",
-      "url": "packages/0x000000D8-0.7.2-beta.zip",
-      "size": 194351,
-      "sha256": "921210e7bcdf1c68b432e859a241d4ca5e94e651792ab71744380e8ab2eb7da1",
+      "url": "packages/0x000000D8-0.8.0-beta.zip",
+      "size": 194826,
+      "sha256": "60b0cf0bc343dcfb5c83e63b9e17e5d8cad16441c1622c5415c028f25dcffe65",
       "ihu": [
         "3.2"
       ],
       "icon": "images/0x000000D8.png",
       "versions": [
+        {
+          "version": "0.7.2-beta",
+          "versionCode": 8,
+          "url": "packages/0x000000D8-0.7.2-beta.zip",
+          "size": 194351,
+          "sha256": "921210e7bcdf1c68b432e859a241d4ca5e94e651792ab71744380e8ab2eb7da1",
+          "ihu": [
+            "3.2"
+          ]
+        },
         {
           "version": "0.7.1-beta",
           "versionCode": 7,

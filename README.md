@@ -1,13 +1,13 @@
 # XC90 Dashboard • T8
 
-**0.7.2-beta · IHU 3.2** – kelionės sąnaudų skaičiuoklė su testo greičio suvestine, pasirenkamu JSON siuntimu į „webhook.cool“ ir CSV eksportu į USB. Ši versija išleista be programėlės testų.
+**0.8.0-beta · IHU 3.2** – kelionės sąnaudų skaičiuoklė su testo greičio suvestine, pasirenkamu JSON siuntimu į „webhook.cool“ ir CSV eksportu į USB. Ši versija išleista be programėlės testų.
 
-Įdiegtos versijos numerį rasi po užrašu „DEMO“ viršuje dešinėje. Jis matomas ir kituose skirtukuose bei mažajame lange.
+Įdiegtos versijos numerį rasi viršuje dešinėje. Jis matomas ir kituose skirtukuose bei mažajame lange.
 
 ## Kaip atnaujinti ir patikrinti
 
 1. Pastatyk automobilį. „Homebrew“ pasirink **Repositories → ↻**, tada **Apps → XC90 Dashboard → Update**. Automatinį paleidimą palik išjungtą.
-2. Atidaryk **XC90 Dashboard → Visas ekranas → Testas**. Perjungus programėles „SensusCarPlay“ muzika gali nutrūkti.
+2. Atidaryk **XC90 Dashboard → Visas ekranas → Testas**. Nuo 0.8.0 naudojama viršutinė navigacijos plytelė. Ji gali užimti „Volvo“ žemėlapio vietą. Ankstesnės versijos ir „SensusCarPlay“ 1.0.12 naudojo tą pačią apatinę plytelę. Ar jas atskyrus muzika lieka groti, automobilyje dar nepatvirtinta.
 3. Jei nori siųsti internetu, telefone atverk [webhook.cool](https://webhook.cool/) ir palik tą puslapį atidarytą. Pirmą kartą automobilyje spausk **Nustatyti**, įvesk adreso dalį iki `.webhook.cool`, patikrink adresą ir spausk **Įjungti ir įsiminti**. Kai matai **Adresas įsimintas**, kitą kartą iškart spausk **Pradėti testą**. 0.7.1 ir senesnės versijos adreso nesaugojo. Ryšio su internetu reikia pačiam automobiliui. Įvedus adresą ankstesnis testas automatiškai neišsiunčiamas.
 4. Spausk **Pradėti testą**. Sulauk **Baigta 12 / 12** arba klaidos kodo. Skaičius gali palyginti su gamyklinio kelionės kompiuterio rodmenimis. Išėjus iš „Testas“ arba užvėrus langą vykstantis bandymas nutraukiamas.
 5. Įjungus siuntimą, po 12 nuskaitymų arba E1–E4 klaidos programa vieną kartą išsiunčia JSON į tavo pasirinktą adresą. Sustabdžius testą ranka ar paslėpus langą iki testo pabaigos, automatiškai nesiunčia. Mygtuku **Siųsti** gali nusiųsti turimus įrašus arba pakartoti nepavykusį siuntimą. **Išjungti** sustabdo automatinį siuntimą ir pašalina išsaugotą adresą. Jei adreso nepavyksta įrašyti, nuskaityti ar pašalinti, ekrane matysi įspėjimą.
@@ -58,7 +58,7 @@ Programa vieną kartą patikrina, ar matomas failas `\Windows\NDeviceLib.dll`. J
 
 CSV faile yra versija, eilės numeris, nuo testo pradžios praėjusios milisekundės, nuskaitymo būsena (1 reiškia sėkmę, neigiamas kodas atitinka klaidą), keturi kelionės rodmenys, trys jų vienetų kodai, iki 30 papildomų laukų ir bibliotekos, energijos, salono bei judėjimo duomenų būsenos. Jei nuskaitymas nepavyko, reikšmių ir vienetų laukeliai tušti. Nutraukus testą CSV liks tik atlikti nuskaitymai. VIN ir telefono duomenys nerenkami. Iš judėjimo pranešimo paimami tik greitis ir kryptis. Koordinatės neišsaugomos ir nesiunčiamos. Naujas testas arba proceso uždarymas išvalo ankstesnį rezultatą iš programėlės atminties.
 
-Tik šio testo metu programa maždaug kas sekundę skaito vietinės [„Sensus“ programėlių sąsajos](https://github.com/Enzo-Amorim/sensus-apps/blob/c2caa65fd00b131f2f39a9b35ae6d936d5221409/dash/host/car.c) pateiktą įrašą. Ji nesiunčia užklausų automobilio valdymo blokams, nekeičia automobilio nustatymų ir neįrašo rodmenų į automobilio diską. Fono tarnybos nėra.
+Kai matomas programėlės langas, apžvalga atnaujina likusį nuotolį maždaug kas 5 sekundes. Šis rodmuo automatiškai nesiunčiamas. Diagnostikos testo metu programa maždaug kas sekundę skaito vietinės [„Sensus“ programėlių sąsajos](https://github.com/Enzo-Amorim/sensus-apps/blob/c2caa65fd00b131f2f39a9b35ae6d936d5221409/dash/host/car.c) pateiktą įrašą. Ji nesiunčia užklausų automobilio valdymo blokams, nekeičia automobilio nustatymų ir neįrašo rodmenų į automobilio diską. Fono tarnybos nėra.
 
 Abu kuro laukai gali likti nuliniai net naudojant benziną. Tokiu atveju rodoma „Nepatvirtinta“. Neapdoroti kodai ir vienetai paliekami žurnale. Tikros sąnaudos l/100 km dar nenustatytos. Brūkšnys reiškia, kad rodmens nėra arba jis už numatytų ribų. 12 nuskaitymų dar negarantuoja, kad automobilis pateikė 12 naujų matavimų. Likęs nuotolis yra prognozė. Šis įrašas nepateikia nuvažiuoto atstumo, baterijos įkrovos, galios, kWh ar rekuperacijos.
 
@@ -68,13 +68,7 @@ Abu kuro laukai gali likti nuliniai net naudojant benziną. Tokiu atveju rodoma 
 | E3 / E4 | Negautas objektas arba neatpažintas įrašo formatas |
 | E5 / E6 | Testas nutrauktas arba nėra ryšio su „Sensus“. Kompiuterio peržiūroje įprasta matyti E6 |
 
-**Skaičiuoklė veikia atskirai.** „Kelionė“, „7 dienos“ ir „30 dienų“ rodo pavyzdžius, pažymėtus DEMO. Įvesti skaičiai ir tarifai lieka atmintyje tik tol, kol veikia programėlės procesas.
-
-| Sąnaudos | Kainos | Įvestis | Testas |
-|---|---|---|---|
-| ![Sąnaudos](images/overview.png) | ![Kainos](images/prices.png) | ![Įvestis](images/manual.png) | ![Testas](images/test.png) |
-
-Ekranai iš ankstesnės versijos. 0.7.0 diagnostikos skiltis pakeista.
+**Skaičiuoklė veikia atskirai.** Kol neįvesta kelionė, sąnaudų vietoje matomi brūkšniai. Mažajame lange rodomas automobilio pateikiamas likęs nuotolis arba tavo įvestos kelionės sąnaudos. Kelionė ir tarifai saugomi tik veikiančios programėlės atmintyje.
 
 ## Diegimas
 
@@ -87,9 +81,9 @@ Neoficiali programinė įranga gali sutrikdyti multimedijos veikimą. Bandyk pas
 
 ## Skaičiavimas
 
-Pasirink **Įvesti**. Paliesk lauką, tada skaičius. Įrašyk vienos kelionės atstumą kilometrais, elektros kiekį kWh ir benzino kiekį litrais. Jei vieno energijos šaltinio nenaudojai, įrašyk 0. Spausk **Skaičiuoti**. Savo rezultatą vėl rasi pasirinkęs **Mano**.
+Pasirink **Įvesti**. Paliesk lauką, tada skaičius. Įrašyk vienos kelionės atstumą kilometrais, elektros kiekį kWh ir benzino kiekį litrais. Jei vieno energijos šaltinio nenaudojai, įrašyk 0. Spausk **Skaičiuoti**. Savo rezultatą vėl rasi pasirinkęs **Sąnaudos**.
 
-Skiltyje **Kainos** pliusas ir minusas keičia tarifą vienu centu. Pradinės kainos yra pavyzdinės. Elektros ir benzino kiekiai dauginami iš tarifų, sudedami ir perskaičiuojami 100 kilometrų. Rodomos sumos apvalinamos atskirai. Įkrovimo nuostoliai papildomai neskaičiuojami. Įvedus iš tinklo paimtą energiją jie jau įtraukti.
+Skiltyje **Kainos** įrašyk naudotų energijos šaltinių tarifus. Neįvedus tarifo kaina nerodoma. Elektros ir benzino kiekiai dauginami iš tarifų, sudedami ir perskaičiuojami 100 kilometrų. Rodomos sumos apvalinamos atskirai. Įkrovimo nuostoliai papildomai neskaičiuojami. Įvedus iš tinklo paimtą energiją jie jau įtraukti.
 
 ## Peržiūra kompiuteryje
 
