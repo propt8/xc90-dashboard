@@ -26,7 +26,7 @@ with tempfile.TemporaryDirectory() as tmp:
             (car / 'Windows/NDeviceLib.dll').touch()
         (car / 'HDD3/Qt/0x000000D8/data').mkdir(parents=True)
         cmd = [sys.executable,'-u','-X','faulthandler',str(root/"sim_trip.py"),str(sim),str(path / 'pkg/Dashboard.exe'),'--id','0xD8','--root',str(car),'--cpu',cpu]
-        cmd += '--state 0.3,3 --signal 1,wantsFullScreen --state 12.9,3 --state 13.2,2 --state 13.8,3 --exit-after 15'.split()
+        cmd += '--state 0.3,3 --signal 1,wantsFullScreen --state 16.9,3 --state 17.2,2 --state 17.8,3 --close-at 19 --exit-after 23'.split()
         if cpu == "a9":
             cmd += ["--without","qtvictoriaif.dll"]
         proc = subprocess.run(cmd,text=True,capture_output=True,timeout=60)
@@ -38,6 +38,10 @@ with tempfile.TemporaryDirectory() as tmp:
         assert len(readings)>=12,log
         assert 'TEST: sendingCount 1\n' in log and 'TEST: sendingCount 12' in log,log
         assert 'TEST: syncState 4' in log,log
+        assert "sim: --exit-after reached" not in log,log
+        if b".webhook.cool" in (path/'pkg/Dashboard.exe').read_bytes() and 'TEST: refused outgoing HTTPS' in log:
+            assert 'TEST: syncState 5' in log,log
+            assert log.count('TEST: refused outgoing HTTPS')==4,log
         if cpu=='a15':
             assert readings[:3]==[1,1,-4],log
             assert log.count('TEST: listener added')==log.count('TEST: listener removed')==2,log

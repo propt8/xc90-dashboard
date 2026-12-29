@@ -6,18 +6,28 @@
     {
       "id": "0x000000D8",
       "name": "XC90 Dashboard",
-      "version": "0.9.0-beta",
-      "versionCode": 10,
+      "version": "0.9.1-beta",
+      "versionCode": 11,
       "summary": "Asmeninė XC90 T8 versija. Atidarius automatiškai siunčia rodmenis į viešą webhook.cool dėžutę. Be VIN ir GPS. Kuro vienetai ir kWh nepatvirtinti.",
       "author": "propt8",
-      "url": "packages/0x000000D8-0.9.0-beta.zip",
-      "size": 187013,
-      "sha256": "b27a073f9d073252c38e80bc5093e978a85525b5f46c558dcff6236e3096b0d9",
+      "url": "packages/0x000000D8-0.9.1-beta.zip",
+      "size": 187423,
+      "sha256": "510f414090167fe10fb67418acf87582bcf20deb8486059a64a43274f153de5e",
       "ihu": [
         "3.2"
       ],
       "icon": "images/0x000000D8.png",
       "versions": [
+        {
+          "version": "0.9.0-beta",
+          "versionCode": 10,
+          "url": "packages/0x000000D8-0.9.0-beta.zip",
+          "size": 187013,
+          "sha256": "b27a073f9d073252c38e80bc5093e978a85525b5f46c558dcff6236e3096b0d9",
+          "ihu": [
+            "3.2"
+          ]
+        },
         {
           "version": "0.8.0-beta",
           "versionCode": 9,

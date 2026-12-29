@@ -130,7 +130,7 @@ public:
     }
   }
   void sendPending() {
-    if(!waiting || hook::state==hook::SENDING) return;
+    if(!waiting || hook::busy()) return;
     waiting=false;
     outgoing=generation;
     set("sendingCount",int(testlog::count));
@@ -186,9 +186,9 @@ protected:
   {
     beats++;
     if (hook::state && beats%5==0) {
-      int old=hook::state;
+      int old=hook::state, oldError=hook::error;
       hook::tick();
-      if(old!=hook::state && active) publishStatus();
+      if(active && (old!=hook::state || (old==hook::RETRY && hook::error!=oldError))) publishStatus();
     }
     if (settle > 0) {                                    /* the unit may settle the place a little after its signal */
       settle--;
@@ -248,6 +248,7 @@ private:
     }
     if(!visible && active) {
       trip::stop();
+      hook::hide();
       active=waiting=false;
       set("reading",0);
       set("readings",0);

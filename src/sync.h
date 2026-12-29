@@ -4,7 +4,7 @@
 extern "C" int host_thread(DWORD (*)(void *),void *);
 extern "C" int hook_https(const char *,const char *,char *,unsigned);
 namespace hook {
-enum State { OFF, ENABLED, SENDING, SENT, FAILED };
+enum State { OFF, ENABLED, SENDING, SENT, FAILED, RETRY };
 enum Error { NETWORK=1, TLS, HTTP, PERMIT, ADDRESS };
 static int state,error;
 static DWORD since;
@@ -15,9 +15,20 @@ static const char label[]=XC90_INBOX;
 static Message hostname,request;
 static int result;
 static bool running,registered;
+static unsigned retries;
+static const DWORD delayMs[]={4000,10000,20000};
+static bool busy() { return state==SENDING || state==RETRY; }
 static void finish(int outcome) {
   if(registered) net_give_back();
   registered=running=false;
+  // Reuse the exact serialized 12 records. The next batch must never replace
+  // a request being retried, and the first report is included in the full one.
+  if(outcome && outcome!=ADDRESS && retries) {
+    since=GetTickCount();
+    state=RETRY;
+    error=outcome;
+    return;
+  }
   memset(&hostname,0,sizeof hostname);
   memset(&request,0,sizeof request);
   state=outcome?FAILED:SENT;
@@ -30,14 +41,28 @@ static DWORD sendOnce(void *) {
   __atomic_store_n(&result,outcome,__ATOMIC_RELEASE);
   return 0;
 }
-static void upload() {
-  if(state==SENDING) return;
-  if(!prepare(label,hostname,request)) { finish(ADDRESS); return; }
+static void attempt() {
   registered=net_ask(hostname.data)!=0;
   if(!registered) { finish(PERMIT); return; }
   error=0; state=SENDING; since=GetTickCount();
 }
+static void upload() {
+  if(busy()) return;
+  retries=testlog::count==12 ? sizeof delayMs/sizeof delayMs[0] : 0;
+  if(!prepare(label,hostname,request)) { finish(ADDRESS); return; }
+  attempt();
+}
+static void hide() {
+  retries=0;
+  if(state==RETRY) finish(error);
+}
 static void tick() {
+  if(state==RETRY) {
+    if(GetTickCount()-since<delayMs[sizeof delayMs/sizeof delayMs[0]-retries]) return;
+    --retries;
+    attempt();
+    return;
+  }
   if(state!=SENDING) return;
   if(running) {
     int r=__atomic_load_n(&result,__ATOMIC_ACQUIRE);

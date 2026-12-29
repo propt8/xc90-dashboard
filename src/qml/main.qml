@@ -30,8 +30,10 @@ Item {
     property color rule: "#344b60"
     property bool received: reading === 1
     property string remaining: received && distanceLeft>=0 ? distanceLeft+(distanceUnit===0 ? " km" : " mi") : "–"
-    property string sent: syncState===3 ? "Išsiųsta" : syncState===4 ? "Neišsiųsta" : syncState===2 ? "Siunčiama…" : "Jungiamasi…"
-    property color sentColor: syncState===3 ? aqua : syncState===4 ? "#ffc77a" : ice
+    property bool complete: sendingCount===12 && syncState===3
+    property string sent: complete ? "Išsiųsta 12/12" : readings>0 && readings<12 ? "Renkama "+readings+"/12" :
+        syncState===5 ? "Bus kartojama" : syncState===4 ? "Neišsiųsta" : syncState===2 ? "Siunčiama…" : "Jungiamasi…"
+    property color sentColor: complete ? aqua : (syncState===4 || syncState===5) ? "#ffc77a" : ice
     property string issue: ["","Nėra ryšio","TLS klaida","Serverio atsakymo klaida","Ryšys neleidžiamas","Nėra adreso"][syncError] || ""
     function kmh(v) { return received && v>=0 ? "≈"+v+" km/h" : "–" }
     function code(v) { return received && v>0 ? "Kodas "+v : "–" }
@@ -107,8 +109,8 @@ Item {
                 x: 36; y: 727; width: 676; height: 102; radius: 10; color: "#142839"
                 Rectangle { x: 21; y: 26; width: 13; height: 13; radius: 7; color: sentColor }
                 Label { x: 50; y: 15; size: 26; color: sentColor; text: sent }
-                Label { x: 310; y: 19; width: 340; horizontalAlignment: Text.AlignRight; size: 22; color: muted; text: "Įrašų siuntoje   "+sendingCount }
-                Label { x: 50; y: 58; color: muted; size: 21; text: syncState===4 ? issue : "webhook.cool   ·   Viešas žurnalas" }
+                Label { x: 310; y: 19; width: 340; horizontalAlignment: Text.AlignRight; size: 22; color: muted; text: "Surinkta   "+readings+"/12" }
+                Label { x: 50; y: 58; color: muted; size: 21; text: syncState===4 || syncState===5 ? issue : syncState===3 && sendingCount===1 ? "Pirmas įrašas išsiųstas" : "webhook.cool   ·   Viešas žurnalas" }
             }
         }
     }

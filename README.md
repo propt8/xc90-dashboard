@@ -1,6 +1,6 @@
 # XC90 Dashboard • T8
 
-**0.9.0-beta · asmeninis paketas · IHU 3.2**
+**0.9.1-beta · asmeninis paketas · IHU 3.2**
 
 **Privatumas.** Šiam automobiliui paruoštas viešas paketas, matomame lange automatiškai siunčiantis duomenis į iš anksto nurodytą viešą „webhook.cool“ dėžutę. Adresą galima perskaityti pakete. Kiti gali matyti ir siųsti pranešimus. Nenaudok šio paketo svetimame automobilyje. Norėdamas naudoti savo adresą arba visai nesiųsti duomenų, susikompiliuok atskirą kopiją.
 
@@ -12,8 +12,8 @@ Atidarius plytelę, rodmenys atsinaujina maždaug kas sekundę. Įvesties laukų
 
 ## Žurnalas
 
-- Matomame lange siunčiamas pirmas įrašas, po to vieną kartą visas pirmųjų 12 rodmenų rinkinys. Persijungus tarp mažo ir didelio langų rinkimas tęsiamas. Paslėpus programėlę nauji įrašai neberenkami, pradėta siunta gali pasibaigti. Vėl atidarius prasideda naujas rinkimas.
-- **Išsiųsta** reiškia, kad gautas HTTP 2xx. **Neišsiųsta** reiškia klaidą. Visame ekrane rodomas siuntos dydis ir klaidos paaiškinimas. Reikalingas automobilio internetas.
+- Matomame lange siunčiamas pirmas įrašas, po to visas pirmųjų 12 rodmenų rinkinys. Persijungus tarp mažo ir didelio langų rinkimas tęsiamas. Paslėpus programėlę nauji įrašai neberenkami, pradėta siunta gali pasibaigti. Vėl atidarius prasideda naujas rinkimas.
+- **Išsiųsta 12/12** rodoma tik gavus HTTP 2xx už visą siuntą. Jei nepavyksta, kol langas matomas, ta pati siunta kartojama po 4, 10 ir 20 sekundžių nuo atitinkamos klaidos. Jei atsakymas pasimetė, gali būti dublikatų. Paslėpus langą laukiantys pakartojimai atšaukiami. Įrašai gali turėti skaitymo klaidų. **Neišsiųsta** reiškia klaidą. Visame ekrane rodomas siuntos dydis ir klaidos paaiškinimas. Reikalingas automobilio internetas.
 - Siunčiami santykinis laikas, būsenos, kelionės, greičio, krypties, salono, ratų ir apšvietimo kodai. [Laukų sąrašas](src/readings.h). Koordinačių, VIN ir telefono duomenų žurnale nėra. Paslauga mato ryšio IP adresą. Ankstesnėse versijose įvestas adresas nenaudojamas.
 
 ## Rodmenų ribos
@@ -35,6 +35,7 @@ python -m pip install ziglang==0.17.1 pillow PySide6-Essentials unicorn==2.1.4 g
 python build.py ../SPAppstore ../sensus-slint
 xvfb-run -a python test_native.py ../sensus-slint
 python test_ui.py
+c++ -std=c++17 -I../sensus-slint/apps/slint-showcase/host test_sync.cpp -o build/sync-test && build/sync-test
 c++ -std=c++17 test_webhook.cpp -o build/webhook-test && build/webhook-test
 python ../SPAppstore/tools/repo-tool.py check .
 ```
