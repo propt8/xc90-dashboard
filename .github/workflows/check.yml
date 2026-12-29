@@ -1,0 +1,38 @@
+name: Dashboard checks
+on:
+  push:
+    branches: [main]
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Fetch public sources at exact revisions
+        run: |
+          git init .
+          git fetch --depth 1 https://github.com/propt8/xc90-dashboard.git "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          for spec in aaayd/SPAppstore:bdb8cb1329524401183148f6fc4b11e5830e1ebf AYastrebov/sensus-slint:f1209d582d9ae680682fbc6675f3a4e4bb554c05; do
+            repo="${spec%:*}"
+            dir="$RUNNER_TEMP/${repo#*/}"
+            git init "$dir"
+            git -C "$dir" fetch --depth 1 "https://github.com/$repo.git" "${spec#*:}"
+            git -C "$dir" checkout --detach FETCH_HEAD
+          done
+      - name: Install test dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libglfw3 libgles2 libegl-mesa0 libgl1-mesa-dri xvfb xauth
+          python3 -m venv "$RUNNER_TEMP/env"
+          "$RUNNER_TEMP/env/bin/pip" install ziglang==0.17.1 pillow PySide6-Essentials unicorn==2.1.4 glfw
+          echo "$RUNNER_TEMP/env/bin" >> "$GITHUB_PATH"
+      - name: Test QML, package and simulated window lifecycle
+        run: |
+          python test_ui.py
+          if test -d packages; then
+            python "$RUNNER_TEMP/SPAppstore/tools/repo-tool.py" check .
+            xvfb-run -a python test_native.py "$RUNNER_TEMP/sensus-slint"
+          fi
+          python build.py "$RUNNER_TEMP/SPAppstore" "$RUNNER_TEMP/sensus-slint"
+          xvfb-run -a python test_native.py "$RUNNER_TEMP/sensus-slint"

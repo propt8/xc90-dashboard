@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "name": "XC90 Dashboard",
+  "discoverable": false,
+  "apps": [
+    {
+      "id": "0x000000D8",
+      "name": "XC90 Dashboard",
+      "version": "0.1.0-beta",
+      "versionCode": 1,
+      "summary": "XC90 T8 sąnaudų ir kainos skaičiuoklė. Rankinė įvestis ir pavyzdžiai. Automobilio duomenų neskaito.",
+      "author": "propt8",
+      "url": "packages/0x000000D8-0.1.0-beta.zip",
+      "size": 29537,
+      "sha256": "55a52524f047dcf7632067c086d63a8570c976060ee4aab986b5a39cf17caac1",
+      "ihu": [
+        "3.2"
+      ],
+      "icon": "images/0x000000D8.png"
+    }
+  ]
+}
