@@ -1,6 +1,6 @@
 # XC90 Dashboard • T8
 
-**0.7.1-beta · IHU 3.2** – kelionės sąnaudų skaičiuoklė su testo greičio suvestine, pasirenkamu JSON siuntimu į „webhook.cool“ ir CSV eksportu į USB. Ši versija išleista be programėlės testų.
+**0.7.2-beta · IHU 3.2** – kelionės sąnaudų skaičiuoklė su testo greičio suvestine, pasirenkamu JSON siuntimu į „webhook.cool“ ir CSV eksportu į USB. Ši versija išleista be programėlės testų.
 
 Įdiegtos versijos numerį rasi po užrašu „DEMO“ viršuje dešinėje. Jis matomas ir kituose skirtukuose bei mažajame lange.
 
@@ -8,15 +8,15 @@
 
 1. Pastatyk automobilį. „Homebrew“ pasirink **Repositories → ↻**, tada **Apps → XC90 Dashboard → Update**. Automatinį paleidimą palik išjungtą.
 2. Atidaryk **XC90 Dashboard → Visas ekranas → Testas**. Perjungus programėles „SensusCarPlay“ muzika gali nutrūkti.
-3. Jei nori siųsti internetu, telefone atverk [webhook.cool](https://webhook.cool/) ir palik tą puslapį atidarytą. Automobilyje spausk **Nustatyti**, įvesk sugeneruoto adreso dalį iki `.webhook.cool`, patikrink adresą ir spausk **Įjungti**. Ryšio su internetu reikia pačiam automobiliui. Įvedus adresą ankstesnis testas automatiškai neišsiunčiamas.
+3. Jei nori siųsti internetu, telefone atverk [webhook.cool](https://webhook.cool/) ir palik tą puslapį atidarytą. Pirmą kartą automobilyje spausk **Nustatyti**, įvesk adreso dalį iki `.webhook.cool`, patikrink adresą ir spausk **Įjungti ir įsiminti**. Kai matai **Adresas įsimintas**, kitą kartą iškart spausk **Pradėti testą**. 0.7.1 ir senesnės versijos adreso nesaugojo. Ryšio su internetu reikia pačiam automobiliui. Įvedus adresą ankstesnis testas automatiškai neišsiunčiamas.
 4. Spausk **Pradėti testą**. Sulauk **Baigta 12 / 12** arba klaidos kodo. Skaičius gali palyginti su gamyklinio kelionės kompiuterio rodmenimis. Išėjus iš „Testas“ arba užvėrus langą vykstantis bandymas nutraukiamas.
-5. Įjungus siuntimą, po 12 nuskaitymų arba E1–E4 klaidos programa vieną kartą išsiunčia JSON į tavo pasirinktą adresą. Sustabdžius testą ranka ar paslėpus langą iki testo pabaigos, automatiškai nesiunčia. Mygtuku **Siųsti** gali nusiųsti turimus įrašus arba pakartoti nepavykusį siuntimą. **Išjungti** išvalo adresą. Jis galioja iki programėlės proceso pabaigos.
+5. Įjungus siuntimą, po 12 nuskaitymų arba E1–E4 klaidos programa vieną kartą išsiunčia JSON į tavo pasirinktą adresą. Sustabdžius testą ranka ar paslėpus langą iki testo pabaigos, automatiškai nesiunčia. Mygtuku **Siųsti** gali nusiųsti turimus įrašus arba pakartoti nepavykusį siuntimą. **Išjungti** sustabdo automatinį siuntimą ir pašalina išsaugotą adresą. Jei adreso nepavyksta įrašyti, nuskaityti ar pašalinti, ekrane matysi įspėjimą.
 6. Norėdamas išsaugoti rezultatą, prieš kartodamas testą prijunk vieną USB atmintuką ir spausk **Žurnalas į USB**. Tinka ir sustabdytas bandymas, jei gautas bent vienas įrašas. Net jei pirmas nuskaitymas nepavyko (E1–E4), gali išsaugoti klaidą. Palauk, kol bus parodytas failo pavadinimas. Jei nepavyko, gali bandyti išsaugoti dar kartą.
 7. Atmintuko pagrindiniame kataloge ieškok **XC90-test-1.csv** arba kito ekrane parodyto numerio. Programa naudoja pirmą laisvą numerį nuo 1 iki 99. Esamų failų neperrašo. Jeigu atmintuke paliktas „Homebrew“ diegimo failas, nekartok diegimo.
 
 ### Siuntimas ir privatumas
 
-Numatytoji būsena – išjungta. Įjungus siuntimą, gavėjas yra trečiosios šalies paslauga [webhook.cool](https://webhook.cool/). Naudok tik savo adresą ir neskelbk jo viešai. Paslauga nurodo, kad po 7 dienų neaktyvumo duomenys pašalinami. Gavėjas matys ryšio IP adresą. Ši paslauga tinka trumpam bandymui. Automobilio VIN, GPS koordinačių, telefono ir naudotojo įvestų duomenų į JSON nededame.
+Pirmą kartą siuntimas išjungtas. Pasirinkus **Įjungti ir įsiminti**, programėlės aplanke `data/webhook-v1.txt` saugoma tik adreso pradžia atviru tekstu. Paleidus programėlę vėl, galiojantis įrašas atkuria siuntimo nustatymą. Duomenys nesiunčiami vien dėl paleidimo. Prieš bandymą patikrink gavėją, ypač po ilgos pertraukos. Prieš perduodant automobilį kitam naudotojui spausk **Išjungti**. Įjungus siuntimą, gavėjas yra trečiosios šalies paslauga [webhook.cool](https://webhook.cool/). Naudok tik savo adresą ir neskelbk jo viešai. Paslauga nurodo, kad po 7 dienų neaktyvumo duomenys pašalinami. Gavėjas matys ryšio IP adresą. Ši paslauga tinka trumpam bandymui. Automobilio VIN, GPS koordinačių, telefono ir naudotojo įvestų duomenų į JSON nededame.
 
 JSON yra versija, bibliotekos ir skaitiklių būsenos bei iki 12 įrašų masyvas `samples`. Laukai atitinka CSV reikšmes. Kai nuskaityti nepavyksta, įraše yra tik nuo bandymo pradžios praėjusios milisekundės ir klaidos kodas.
 

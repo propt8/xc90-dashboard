@@ -137,7 +137,16 @@ public:
   void onFrame() { if (!frames++) ihu_log(L"[host] first frame"); }
   void onFull() { ihu_log(L"[host] asking for full screen"); if (sysui) ivi.full_screen(sysui); }
 
+  void restoreTarget() {
+    hook::restore(g_base);
+    // Qt 5.1 host exposes integer variants only. Include the character index
+    // so consecutive identical letters still raise property change events.
+    for(unsigned i=0;i<hook::pos;i++)
+      set("restoredChar",int((i+1)*256+hook::label[i]));
+    syncUi();
+  }
   void syncUi() {
+    set("syncPreference",hook::preference);
     set("syncError",hook::error); set("syncState",hook::state);
   }
   void onPair(int c) {
@@ -364,6 +373,7 @@ extern "C" int ihu_main(void)
   wsprintfW(path, L"%sqml\\main.qml", g_dir);
   view->setSource(QUrl::fromLocalFile(text(path)));
   if (view->rootObject()) {
+    shell->restoreTarget();
     link(view->rootObject(), "2wantsFullScreen()", shell, "1onFull()");
     link(view->rootObject(), "2hookKey(int)", shell, "1onPair(int)");
     link(view->rootObject(), "2uploadTrip()", shell, "1onUpload()");

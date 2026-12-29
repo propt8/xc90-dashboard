@@ -6,18 +6,28 @@
     {
       "id": "0x000000D8",
       "name": "XC90 Dashboard",
-      "version": "0.7.1-beta",
-      "versionCode": 7,
-      "summary": "XC90 T8. Testo greičio vidurkis, maksimumas ir kryptis. Neaiškūs kuro nuliai pažymėti. KWh ir rekuperacija dar neprieinami. JSON ir CSV. Bandykite stovėdami.",
+      "version": "0.7.2-beta",
+      "versionCode": 8,
+      "summary": "XC90 T8. Įsimena „webhook.cool“ adresą ir siunčia žurnalą po testo. Greičio suvestinė, CSV. kWh ir rekuperacija dar neprieinami. Bandykite stovėdami.",
       "author": "propt8",
-      "url": "packages/0x000000D8-0.7.1-beta.zip",
-      "size": 193709,
-      "sha256": "d921f9dca0477783ad91f4a1975fa679b2d1067611099482530c05ffe522743b",
+      "url": "packages/0x000000D8-0.7.2-beta.zip",
+      "size": 194351,
+      "sha256": "921210e7bcdf1c68b432e859a241d4ca5e94e651792ab71744380e8ab2eb7da1",
       "ihu": [
         "3.2"
       ],
       "icon": "images/0x000000D8.png",
       "versions": [
+        {
+          "version": "0.7.1-beta",
+          "versionCode": 7,
+          "url": "packages/0x000000D8-0.7.1-beta.zip",
+          "size": 193709,
+          "sha256": "d921f9dca0477783ad91f4a1975fa679b2d1067611099482530c05ffe522743b",
+          "ihu": [
+            "3.2"
+          ]
+        },
         {
           "version": "0.7.0-beta",
           "versionCode": 6,

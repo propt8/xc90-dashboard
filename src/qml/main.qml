@@ -14,6 +14,9 @@ Item {
     signal uploadTrip()
     property int syncState: 0
     property int syncError: 0
+    property int syncPreference: 0
+    property int restoredChar: 0
+    onRestoredCharChanged: diagnosticsPage.prefix += String.fromCharCode(restoredChar & 255)
     signal beginTrip()
     signal endTrip()
     signal readTrip()
@@ -219,7 +222,7 @@ Item {
                 }
                 Key { x: 36; y: 647; width: 676; height: 90; enabled: valid; selected: true; label: valid ? "Skaičiuoti" : "Įvesk km, kWh ir litrus"; onTapped: root.applyTrip() }
             }
-            Diagnostics { host: root; objectName: "diagnostics"; visible: page === 3; width: 748; height: 748 }
+            Diagnostics { id: diagnosticsPage; host: root; objectName: "diagnostics"; visible: page === 3; width: 748; height: 748 }
             Row {
                 x: 24; y: 764; spacing: 8
                 Repeater {

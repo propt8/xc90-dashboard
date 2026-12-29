@@ -163,13 +163,13 @@ Item {
         x: 36; y: 489; width: 676; height: 80; radius: 10; color: "#152c3b"
         Label {
             x: 14; y: 9; size: 23
-            text: ["webhook.cool","Siuntimas įjungtas","Siunčiama…","Žurnalas išsiųstas","Nepavyko išsiųsti"][host.syncState]
+            text: ["Siuntimas išjungtas",host.syncPreference === 1 ? "Adresas įsimintas" : "Siuntimas įjungtas","Siunčiama…","Žurnalas išsiųstas","Nepavyko išsiųsti"][host.syncState]
             color: diag.online && !host.syncError ? diag.green : "#ecf6ff"
         }
         Label {
             x: 14; y: 44; width: 329; horizontalAlignment: Text.AlignLeft; size: 19
             text: host.syncError ? ["","Patikrink interneto ryšį","TLS klaida. Patikrink laikrodį","Serveris nepriėmė","Ryšys neleidžiamas","Patikrink adresą"][host.syncError] :
-                  diag.online ? diag.prefix+".webhook.cool" : "Automatiškai po testo"
+                  diag.online ? diag.prefix+".webhook.cool" : "Testas be siuntimo"
             color: host.syncError ? diag.yellow : diag.dim
         }
         Key {
@@ -189,8 +189,11 @@ Item {
         }
     }
     Label {
-        x: 27; width: 694; y: 576; size: 22; color: error ? yellow : "#e4f2ff"
+        x: 27; width: 694; y: 576; size: 22; color: error || host.syncPreference > 1 ? yellow : "#e4f2ff"
         text: error ? ["","Biblioteka nepasiekiama","Sąsaja nepalaikoma","Nėra atsako","Neatpažintas duomenų formatas","Bandymas nutrauktas","Nėra ryšio su „Sensus“"][-error] :
+              host.syncPreference === 3 ? "Nepavyko ištrinti adreso. Jis gali likti po paleidimo." :
+              host.syncPreference === 4 ? "Adreso nuskaityti nepavyko. Siuntimas išjungtas." :
+              host.syncPreference === 2 ? "Adresas neišsaugotas. Siųsime tik šį seansą." :
               hasData ? (group === 0 ? "Kuro nulio patvirtinti negalime. Kuro kodai be mastelio." : "Pasikeitusių įrašų skaičius  "+changes) : "Bandyk tik pastatęs automobilį"
     }
     Label {
@@ -235,9 +238,9 @@ Item {
             }
         }
         Key { x: 519; y: 461; width: 208; height: 70; label: "Trinti"; onTapped: diag.prefix=diag.prefix.slice(0,-1) }
-        Label { y: 558; width: 748; size: 22; text: "Po testo siunčiami visų trijų skilčių rodmenys ir klaidos." }
-        Label { y: 596; width: 748; size: 21; text: "Adresas galios tik šį seansą. VIN ir GPS nesiunčiami."; color: diag.dim }
+        Label { y: 558; width: 748; size: 22; text: "Po kiekvieno testo siųsime rodmenis be VIN ir GPS." }
+        Label { y: 596; width: 748; size: 21; text: "Automobilis įsimins adresą. „Išjungti“ jį ištrins."; color: diag.dim }
         Key { x: 36; y: 651; width: 330; height: 84; label: "Atšaukti"; onTapped: { diag.pairing=false; diag.prefix="" } }
-        Key { x: 382; y: 651; width: 330; height: 84; label: "Įjungti"; enabled: diag.validPrefix; selected: true; onTapped: diag.connectHook() }
+        Key { x: 382; y: 651; width: 330; height: 84; label: "Įjungti ir įsiminti"; enabled: diag.validPrefix; selected: true; onTapped: diag.connectHook() }
     }
 }
