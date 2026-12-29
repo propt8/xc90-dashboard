@@ -1,7 +1,7 @@
 """Build from two external, pinned source trees. See README.md."""
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
-import sys, subprocess, shutil, tempfile, json
+import sys, subprocess, shutil, tempfile, json, re
 from PIL import Image, ImageDraw
 
 root = Path(__file__).resolve().parent
@@ -24,7 +24,22 @@ def icons(pkg):
     for name,size in [('app_pane',84),('icon',84),('mini',80),('tile',176)]:
         im.resize((size,size),Image.Resampling.LANCZOS).save(pkg / (name+'.png'))
 
+def write_version_files():
+    # Keep the standalone desktop preview and native log writers in sync with the manifest.
+    config = (root/'app.conf').read_text(encoding='utf-8')
+    version, = re.findall(r'^VersionName[ \t]*=[ \t]*([0-9A-Za-z.+-]+)[ \t]*$', config, re.M)
+    note = '// Generated from app.conf by build.py.\n'
+    files = {
+        'src/qml/Version.js': note + f'var name = "{version}"\n',
+        'src/version.h': note + f'#pragma once\n#define XC90_VERSION "{version}"\n#define XC90_VERSION_W L"{version}"\n'
+    }
+    for name, content in files.items():
+        path = root/name
+        if not path.exists() or path.read_text(encoding='utf-8') != content:
+            path.write_text(content, encoding='utf-8')
+
 def build(out):
+    write_version_files()
     t = tc.Ihu(str(sdk), str(out))
     t.imports('coredll', [sdk / 'spec/coredll.spec'])
     t.cxx_imports('qt', shared / 'qt.imports')

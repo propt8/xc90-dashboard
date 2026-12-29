@@ -1,4 +1,5 @@
 #pragma once
+#include "version.h"
 // Only the latest test, in RAM. No automatic writes, trip IDs or wall-clock times.
 namespace testlog {
 struct Sample {
@@ -36,7 +37,7 @@ static unsigned formatCsv(char (&buf)[8192]) {
   for (unsigned i=0; i<count; ++i) {
     wchar_t line[512];
     const Sample &s = rows[i];
-    int n = wsprintfW(line,L"0.7.0-beta,%u,%u,%d,",i+1,s.ms,s.status);
+    int n = wsprintfW(line,XC90_VERSION_W L",%u,%u,%d,",i+1,s.ms,s.status);
     if (s.status == 1) {
       const trip::Record &r = s.trip;
       n += wsprintfW(line+n,L"%d,%d,%d,%d,%d,%d,%d,",r.currentFuel,r.averageFuel,r.averageSpeed,

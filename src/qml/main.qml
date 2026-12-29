@@ -1,4 +1,5 @@
 import QtQuick 2.0
+import "Version.js" as Version
 Item {
     id: root
     width: 768; height: 1024
@@ -114,7 +115,7 @@ Item {
             anchors.centerIn: parent
             width: 748; height: 340
             scale: Math.min(parent.width/width,parent.height/height)
-            Label { width: 748; y: 18; text: period === 3 ? "Mano kelionė" : "DEMO   /   Pavyzdiniai duomenys"; color: muted }
+            Label { width: 748; y: 18; text: (period === 3 ? "Mano kelionė" : "DEMO   /   Pavyzdiniai duomenys") + "   ·   v" + Version.name; color: muted; size: 24 }
             Label { y: 75; width: 374; text: per(trip[1],1); size: 68; color: electric }
             Label { y: 75; x: 374; width: 374; text: per(trip[2],1); size: 68; color: petrol }
             Label { y: 164; width: 374; text: "kWh/100 km" }
@@ -129,9 +130,13 @@ Item {
             Label { x: 160; y: 24; text: "T8"; size: 36; color: petrol }
             Label { x: 224; y: 36; text: "T W I N   E N G I N E"; color: muted; size: 18 }
             Label {
-                x: 420; width: 290; y: 34; size: 21; horizontalAlignment: Text.AlignRight
+                x: 420; width: 292; y: 13; size: 21; horizontalAlignment: Text.AlignRight
                 text: page === 3 ? "DIAGNOSTIKA" : page === 2 ? "RANKINĖ ĮVESTIS" : period === 3 ? "MANO DUOMENYS" : "DEMO"
                 color: period === 3 || page >= 2 ? electric : "#ffda8c"
+            }
+            Label {
+                x: 420; width: 292; y: 44; size: 20; horizontalAlignment: Text.AlignRight
+                text: "v" + Version.name; color: muted
             }
             Rectangle { x: 36; y: 86; width: 676; height: 1; color: "#405569" }
             Item {

@@ -1,6 +1,8 @@
 # XC90 Dashboard • T8
 
-**0.7.0-beta · IHU 3.2** – kelionės sąnaudų skaičiuoklė su testo greičio suvestine, pasirenkamu JSON siuntimu į „webhook.cool“ ir CSV eksportu į USB. Ši versija išleista be programėlės testų.
+**0.7.1-beta · IHU 3.2** – kelionės sąnaudų skaičiuoklė su testo greičio suvestine, pasirenkamu JSON siuntimu į „webhook.cool“ ir CSV eksportu į USB. Ši versija išleista be programėlės testų.
+
+Įdiegtos versijos numerį rasi po užrašu „DEMO“ viršuje dešinėje. Jis matomas ir kituose skirtukuose bei mažajame lange.
 
 ## Kaip atnaujinti ir patikrinti
 
@@ -94,6 +96,8 @@ Skiltyje **Kainos** pliusas ir minusas keičia tarifą vienu centu. Pradinės ka
 Įdiegus „PySide6-Essentials“, komanda `python preview.py` atidaro tą pačią QML sąsają kaip automobilio pakete. Bakstelėjimus atstoja pelės paspaudimai.
 
 ## Build and tests
+
+Set Version and VersionName in app.conf before packaging. The build regenerates src/version.h and src/qml/Version.js from VersionName. Commit both with the package.
 
 Use Python 3.13 in a virtual environment. For the ARM simulation use Linux with Xvfb, GLFW and Mesa GLES. See .github/workflows/check.yml. The two build dependencies are external checkouts. Window host derived from [sensus-slint](https://github.com/AYastrebov/sensus-slint/tree/stopwatch-0.1.4-beta/apps/stopwatch-tile) with the timer display removed and a manual CSV export instead of automatic USB log copying. See [NOTICE.txt](NOTICE.txt). Packaging uses [SPAppstore 1.6.0](https://github.com/aaayd/SPAppstore/tree/1.6.0).
 
