@@ -48,7 +48,7 @@ check('powerRate',25)
 save('prices')
 tap(590,620)
 check('powerRate',24)
-tap(612,810)
+tap(460,810)
 check('page',2)
 tap(335,552)
 tap(320,690)
@@ -69,7 +69,7 @@ tap(640,148)
 check('period',3)
 print('OK: tile, overview, prices, manual input, 100 km / 18.2 kWh / 0 L, saved trip')
 # Re-enter a petrol-only journey, then adjust prices and return to it.
-tap(624,805)
+tap(460,805)
 tap(330,195)
 for _ in range(4):
     tap(587,566)
@@ -84,7 +84,7 @@ tap(90,441)
 check('fuelRate',154)
 assert abs(root.property('cost')-3.08)<0.000001
 tap(117,805)
-tap(625,807)
+tap(460,807)
 tap(126,185)
 for _ in range(3):
     tap(587,566)
@@ -93,3 +93,44 @@ tap(330,680)
 check('page',2)
 check('valid',False)
 print('OK: petrol-only journey, price change, rejection of zero distance')
+
+# Diagnostics must never fall back to demo readings. Test with and without a host.
+from PySide6.QtCore import QObject
+tap(633,806)
+check('page',3)
+diag = root.findChild(QObject,'diagnostics')
+assert diag and not diag.property('busy') and not diag.property('hasData')
+save('test')
+tap(300,697)
+assert diag.property('error') == -6 and not diag.property('hasData')
+responses=[]
+def mock():
+    responses.append(1)
+    for k,v in dict(rawFuel=0 if len(responses)<3 else 32,rawMean=45,rawSpeed=53,rawRange=329,
+                    fuelUnit=0,rangeUnit=0,speedUnit=0,tripStatus=1).items():
+        assert root.setProperty(k,v)
+
+root.readTrip.connect(mock)
+tap(305,702)
+assert diag.property('count')==1 and diag.property('busy')
+assert diag.value(0)=='0 ?'
+tap(116,806)
+assert not diag.property('busy') and not diag.property('hasData')
+tap(633,806)
+tap(305,702)
+place(False)
+assert not diag.property('busy') and not diag.property('hasData')
+place(True)
+responses.clear()
+tap(305,702)
+for _ in range(125):
+    QTest.qWait(100)
+    if not diag.property('busy'): break
+assert diag.property('count') == 12 and len(responses)==12
+assert diag.property('changes') == 1 and not diag.property('busy')
+assert diag.value(0)=='32' and diag.value(3)=='329 km'
+save('test-fixture')
+root.readTrip.disconnect(mock)
+tap(300,697)
+assert not diag.property('hasData') and diag.value(0)=='–'
+print('OK: 12 timed samples, changes, missing host, no stale data, interrupted and hidden views')

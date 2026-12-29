@@ -6,6 +6,7 @@
  * written anew. No Volvo files and no Qt headers are needed to build it. It is the host of apps/slint-showcase without
  * the drawing. */
 #include "qt51.h"
+#include "trip.h"
 enum { SCREEN_W = 768, SCREEN_H = 1024 };
 
 void operator delete(void *) noexcept {}                 /* Qt objects here live as long as the process */
@@ -82,15 +83,15 @@ static void describe(bool collapsed)
 
 /* ---- the object that gets Qt's signals ---- */
 
-/* What moc would write for the four slots. */
-#define NAMES "TileShell\0onWill\0\0onDid\0onFrame\0onFull"
-#define ENTRY(i, at, n) { -1, n, 0, 6 * 16 - i * 16 + at }
-static const struct { QByteArrayData d[6]; char s[sizeof NAMES]; } tile_strings = {
-  { ENTRY(0, 0, 9), ENTRY(1, 10, 6), ENTRY(2, 17, 0), ENTRY(3, 18, 5), ENTRY(4, 24, 7), ENTRY(5, 32, 6) }, NAMES };
+/* What moc would write for the five slots. */
+#define NAMES "TileShell\0onWill\0\0onDid\0onFrame\0onFull\0onTrip"
+#define ENTRY(i, at, n) { -1, n, 0, 7 * 16 - i * 16 + at }
+static const struct { QByteArrayData d[7]; char s[sizeof NAMES]; } tile_strings = {
+  { ENTRY(0, 0, 9), ENTRY(1, 10, 6), ENTRY(2, 17, 0), ENTRY(3, 18, 5), ENTRY(4, 24, 7), ENTRY(5, 32, 6), ENTRY(6, 39, 6) }, NAMES };
 static const unsigned tile_data[] = {
-  7, 0, 0, 0, 4, 14, 0, 0, 0, 0, 0, 0, 0, 0,             /* revision, class; 4 methods at 14; nothing else */
-  1, 0, 34, 2, 0x0a,  3, 0, 35, 2, 0x0a,  4, 0, 36, 2, 0x0a,  5, 0, 37, 2, 0x0a,
-  43, 43, 43, 43,                                        /* all return void */
+  7, 0, 0, 0, 5, 14, 0, 0, 0, 0, 0, 0, 0, 0,             /* revision, class; 5 methods at 14; nothing else */
+  1, 0, 39, 2, 0x0a,  3, 0, 40, 2, 0x0a,  4, 0, 41, 2, 0x0a,  5, 0, 42, 2, 0x0a,  6, 0, 43, 2, 0x0a,
+  43, 43, 43, 43, 43,                                        /* all return void */
   0 };
 static void tile_metacall(QObject *o, QMetaObject::Call c, int id, void **a);
 extern const QMetaObject *const object_meta __asm__("__imp_?staticMetaObject@QObject@@2UQMetaObject@@B");
@@ -105,7 +106,7 @@ public:
   int qt_metacall(QMetaObject::Call c, int id, void **a) override
   {
     id = QObject::qt_metacall(c, id, a);
-    if (id >= 0 && c == QMetaObject::InvokeMetaMethod) { if (id < 4) tile_metacall(this, c, id, a); id -= 4; }
+    if (id >= 0 && c == QMetaObject::InvokeMetaMethod) { if (id < 5) tile_metacall(this, c, id, a); id -= 5; }
     return id;
   }
 
@@ -115,6 +116,22 @@ public:
   void onDid() { changing = false; look(); ivi.did_done(sysui, 0 /* drawn */); settle = SETTLE; }
   void onFrame() { if (!frames++) ihu_log(L"[host] first frame"); }
   void onFull() { ihu_log(L"[host] asking for full screen"); if (sysui) ivi.full_screen(sysui); }
+
+  void onTrip() {
+    if (!shown || changing || last.state != FULL) { set("tripStatus",-5); return; }
+    trip::Record r = {};
+    int result = trip::sample(r);
+    if (result == 1) {
+      set("rawFuel", r.currentFuel);
+      set("rawMean", r.averageFuel);
+      set("rawSpeed", r.averageSpeed);
+      set("rawRange", r.range);
+      set("fuelUnit", r.fuelUnit);
+      set("speedUnit", r.speedUnit);
+      set("rangeUnit", r.distanceUnit);
+    }
+    set("tripStatus",result);
+  }
 
   void begin()
   {
@@ -183,7 +200,7 @@ private:
     if (visible == shown) return;
     shown = visible;
     ihu_log(shown ? L"[host] shown" : L"[host] hidden");
-    if (!shown) { view->as<QWindow>()->hide(); return; }
+    if (!shown) { set("full",0); view->as<QWindow>()->hide(); return; }
     view->as<QWindow>()->show();
     view->as<QWindow>()->requestActivate();
   }
@@ -206,6 +223,7 @@ static void tile_metacall(QObject *o, QMetaObject::Call c, int id, void **a)
     case 1: t->onDid(); break;
     case 2: t->onFrame(); break;
     case 3: t->onFull(); break;
+    case 4: t->onTrip(); break;
   }
 }
 
@@ -291,7 +309,10 @@ extern "C" int ihu_main(void)
   } else sysui = 0;
   wsprintfW(path, L"%sqml\\main.qml", g_dir);
   view->setSource(QUrl::fromLocalFile(text(path)));
-  if (view->rootObject()) link(view->rootObject(), "2wantsFullScreen()", shell, "1onFull()");
+  if (view->rootObject()) {
+    link(view->rootObject(), "2wantsFullScreen()", shell, "1onFull()");
+    link(view->rootObject(), "2readTrip()", shell, "1onTrip()");
+  }
   else ihu_log(L"[host] main.qml did not load");
   shell->begin();
   ihu_log(L"[host] running");

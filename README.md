@@ -1,12 +1,28 @@
 # XC90 Dashboard • T8
 
-Lietuviška kelionės sąnaudų ir kainos skaičiuoklė „Volvo Sensus“ sistemai. Bandomoji versija, skirta IHU 3.2. Automobilyje dar neišbandyta.
+**0.3.0-beta · IHU 3.2** – lietuviška kelionės sąnaudų skaičiuoklė su atskiru kelionės kompiuterio testu. Šios versijos dar nebandėme automobilyje.
 
-**Duomenis įvedi pats.** Programėlė neskaito automobilio signalų. „Kelionė“, „7 dienos“ ir „30 dienų“ rodo pavyzdžius, pažymėtus DEMO. Įvesti skaičiai ir tarifai lieka atmintyje tik tol, kol veikia programėlės procesas. Nėra tinklo užklausų ar fono tarnybos.
+## Kaip atnaujinti ir patikrinti
 
-| Sąnaudos | Kainos | Įvestis |
-|---|---|---|
-| ![Sąnaudos](images/overview.png) | ![Kainos](images/prices.png) | ![Įvestis](images/manual.png) |
+1. Pastatyk automobilį. „Homebrew“ pasirink **Repositories → ↻**, tada **Apps → XC90 Dashboard → Update**. Automatinį paleidimą palik išjungtą.
+2. Atidaryk **XC90 Dashboard → Visas ekranas → Testas → Pradėti testą**. Perjungus programėles „SensusCarPlay“ muzika gali nutrūkti.
+3. Sulauk **Baigta 12 / 12** arba klaidos kodo. Skaičius gali palyginti su gamyklinio kelionės kompiuterio rodmenimis. Grįžus į kitą skiltį ar užvėrus langą vykstantis bandymas nutraukiamas.
+
+Tik šio testo metu programa maždaug kas sekundę skaito vietinės [„Sensus“ programėlių sąsajos](https://github.com/Enzo-Amorim/sensus-apps/blob/c2caa65fd00b131f2f39a9b35ae6d936d5221409/dash/host/car.c) pateiktą įrašą. Ji nesiunčia užklausų automobilio valdymo blokams, nekeičia automobilio nustatymų ir neišsaugo rodmenų diske. Nėra tinklo užklausų ar fono tarnybos.
+
+Kuro ir greičio reikšmės rodomos tokios, kokios gautos, šalia pateiktas vieneto kodas. Mastelis nepatvirtintas. „0 ?“ gali reikšti nulį arba trūkstamą reikšmę. Brūkšnys reiškia, kad rodmens nėra arba jis už numatytų ribų. 12 nuskaitymų dar negarantuoja, kad automobilis pateikė 12 naujų matavimų. Likęs nuotolis yra prognozė. Šis įrašas nepateikia nuvažiuoto atstumo, baterijos įkrovos, galios, kWh ar rekuperacijos.
+
+| Kodas | Ką reiškia |
+|---|---|
+| E1 / E2 | Nepasiekiama biblioteka arba trūksta funkcijos |
+| E3 / E4 | Negautas objektas arba neatpažintas įrašo formatas |
+| E5 / E6 | Testas nutrauktas arba nėra ryšio su „Sensus“. Kompiuterio peržiūroje įprasta matyti E6 |
+
+**Skaičiuoklė veikia atskirai.** „Kelionė“, „7 dienos“ ir „30 dienų“ rodo pavyzdžius, pažymėtus DEMO. Įvesti skaičiai ir tarifai lieka atmintyje tik tol, kol veikia programėlės procesas.
+
+| Sąnaudos | Kainos | Įvestis | Testas |
+|---|---|---|---|
+| ![Sąnaudos](images/overview.png) | ![Kainos](images/prices.png) | ![Įvestis](images/manual.png) | ![Testas](images/test.png) |
 
 Ekranai užfiksuoti per „Qt“ testą kompiuteryje. ARM paketas vietiniame „Linux“ simuliatoriuje išbandytas su „Cortex-A9“ ir „Cortex-A15“. Diegimo automobilyje šis bandymas nepatvirtina.
 
@@ -43,4 +59,4 @@ python test_ui.py
 python ../SPAppstore/tools/repo-tool.py check .
 ```
 
-The simulator exercises the ARM host with a simulated window manager. The UI test uses desktop Qt Quick. Neither proves compatibility with the actual vehicle.
+The simulator exercises the ARM host with a simulated window manager. sim_trip.py adds the test signal and synthetic car records. It tests success, missing library, short record and hidden view cases. The UI test uses desktop Qt Quick. Neither proves compatibility with the actual vehicle.

@@ -21,12 +21,19 @@ with tempfile.TemporaryDirectory() as tmp:
         car = path / cpu
         (car / 'UH1').mkdir(parents=True)
         (car / 'HDD3/Qt/0x000000D8/data').mkdir(parents=True)
-        cmd = [sys.executable,'-u','-X','faulthandler',str(sim),str(path / 'pkg/Dashboard.exe'),'--id','0xD8','--root',str(car),'--cpu',cpu]
-        cmd += '--state 0.3,3 --signal 1,wantsFullScreen --state 2,3 --state 3,2 --state 4,3 --exit-after 6'.split()
+        cmd = [sys.executable,'-u','-X','faulthandler',str(root/"sim_trip.py"),str(sim),str(path / 'pkg/Dashboard.exe'),'--id','0xD8','--root',str(car),'--cpu',cpu]
+        cmd += '--state 0.3,3 --signal 1,wantsFullScreen --signal 1.25,readTrip --signal 1.5,readTrip --signal 1.75,readTrip --state 2,3 --signal 2.5,readTrip --state 3,2 --state 4,3 --exit-after 6'.split()
+        if cpu == "a9":
+            cmd += ["--without","qtvictoriaif.dll"]
         proc = subprocess.run(cmd,text=True,capture_output=True,timeout=60)
         log = proc.stdout + proc.stderr
         if proc.returncode or any(s in log for s in ('PROBLEM','ERROR','NOT ')) or not all(
             s in log for s in ('asking for full screen','state 4','hidden','first frame',"tile text 'XC90 Dashboard'")):
             sys.exit(f'Simulator exit {proc.returncode}\n{log}')
+        observed = [int(x.split()[-1]) for x in log.splitlines() if x.startswith("TEST: status")]
+        expected = [-1,-1,-1,-5] if cpu=="a9" else [1,1,-4,-5]
+        if observed != expected or log.count("TEST: init") != int(cpu=="a15"):
+            sys.exit(log)
+        print(cpu,"OK: diagnostic responses",observed)
         assert not list((car/'UH1').iterdir())
         print(cpu,'OK: tile, full screen, hide, reopen, exit')

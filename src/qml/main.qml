@@ -9,6 +9,15 @@ Item {
     property int banner: 0
     property int full: 0
     signal wantsFullScreen()
+    signal readTrip()
+    property int tripStatus: 0
+    property int rawFuel: -1
+    property int rawMean: -1
+    property int rawSpeed: -1
+    property int rawRange: -1
+    property int fuelUnit: -1
+    property int speedUnit: -1
+    property int rangeUnit: -1
 
     property color electric: "#72e5ce"
     property color petrol: "#85d5ff"
@@ -79,8 +88,8 @@ Item {
             Label { x: 224; y: 36; text: "T W I N   E N G I N E"; color: muted; size: 18 }
             Label {
                 x: 420; width: 290; y: 34; size: 21; horizontalAlignment: Text.AlignRight
-                text: page === 2 ? "RANKINĖ ĮVESTIS" : period === 3 ? "MANO DUOMENYS" : "DEMO"
-                color: period === 3 || page === 2 ? electric : "#ffda8c"
+                text: page === 3 ? "DIAGNOSTIKA" : page === 2 ? "RANKINĖ ĮVESTIS" : period === 3 ? "MANO DUOMENYS" : "DEMO"
+                color: period === 3 || page >= 2 ? electric : "#ffda8c"
             }
             Rectangle { x: 36; y: 86; width: 676; height: 1; color: "#405569" }
             Item {
@@ -163,11 +172,12 @@ Item {
                 }
                 Key { x: 36; y: 647; width: 676; height: 90; enabled: valid; selected: true; label: valid ? "Skaičiuoti" : "Įvesk km, kWh ir litrus"; onTapped: root.applyTrip() }
             }
+            Diagnostics { host: root; objectName: "diagnostics"; visible: page === 3; width: 748; height: 748 }
             Row {
                 x: 24; y: 764; spacing: 8
                 Repeater {
-                    model: ["Sąnaudos","Kainos","Įvesti"]
-                    Key { width: 228; height: 80; label: modelData; selected: page === index; ink: selected ? "#93dcff" : "#d3dfe9"; onTapped: page = index }
+                    model: ["Sąnaudos","Kainos","Įvesti","Testas"]
+                    Key { width: 169; height: 80; label: modelData; selected: page === index; ink: selected ? "#93dcff" : "#d3dfe9"; onTapped: page = index }
                 }
             }
         }
