@@ -15,7 +15,7 @@ bash tests/build-host.sh "$T"
 rm -f "$T/data/stop"
 names=(); ids=()
 run() { local n=$1; shift; perl -e 'alarm 60; exec @ARGV' "$@" > "$T/$n.out" 2>&1 & names+=("$n"); ids+=($!); }
-for n in guidance weather trip voice plane quiet route wheel decoder bluetooth names dns full fourth choice home fingers boot; do run $n "$T/$n"; done
+for n in windshield guidance weather trip voice plane quiet route wheel decoder bluetooth names dns full fourth choice home fingers boot; do run $n "$T/$n"; done
 run voice-lent "$T/voice" lent
 run voice-media "$T/voice" media
 for way in programs yes no silent; do run receiver-$way "$T/receiver" $way; done

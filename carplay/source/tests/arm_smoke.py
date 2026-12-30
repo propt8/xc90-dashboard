@@ -12,11 +12,11 @@ spec.loader.exec_module(tile)
 
 class Window(tile.TileSim):
     def CreateFileMappingW(self,file,sa,access,hi,size,name,*args):
-        assert self.wstr(name)=='SensusCarPlayXC90Area26' and size>0x200000
+        assert self.wstr(name)=='SensusCarPlayXC90Area27' and size>0x200000
         self.area=self.alloc(size)
         # shared::Area up to check::Status. No simulated video or audio buffers.
         self.guide=self.area+0x200000+4*(6+3+64+1+8)
-        self.status=self.guide+8
+        self.status=self.guide+20
         self.saw_live=False
         self.started=None
         return 0x500

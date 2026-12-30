@@ -7,6 +7,11 @@ Item {
     objectName: "xc90Panel"
     property int mode: 0
     property bool expanded: mode===3
+    property bool confirmHud: false
+    property bool hudReady: host.hudOutput!==7 && (guide.stateCode===2 || guide.stateCode===3 || guide.stateCode===5 ||
+                                                  guide.stateCode===8 || (guide.stateCode===6 && guide.verb!==""))
+    property bool hudOn: (host.hudOutput>=1 && host.hudOutput<=3) || host.hudOutput===6
+    onExpandedChanged: if(!expanded) confirmHud=false
     property int videoY: mode===1 ? stripHeight : 0
     property int videoW: width
     property int videoH: mode===0 ? Math.round(height*484/856) : height-videoY-(mode===2?24:0)
@@ -96,33 +101,35 @@ Item {
             Repeater {
                 model: 3
                 delegate: Item {
-                    x: 38; y: 140+index*82; width: 672; height: 82
+                    x: 38; y: 132+index*72; width: 672; height: 72
                     Rectangle { width: parent.width; height: 1; color: "#2b3846" }
                     Image { width: 34; height: 34; source: panel.icons[index]; anchors.verticalCenter: parent.verticalCenter }
                     Text { x: 54; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 26; color: "white"; text: panel.labels[index] }
                     Text { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 26; color: index===2 ? "#78efad" : "white"; text: panel.number(index)+"  "+panel.units[index] }
                 }
             }
-            Rectangle { x: 38; y: 386; width: 672; height: 1; color: "#2b3846" }
+            Rectangle { x: 38; y: 348; width: 672; height: 1; color: "#2b3846" }
             Text {
-                objectName: "rangeText"; x: 38; y: 409; color: "#eaf3fa"; font.pixelSize: 26
+                objectName: "rangeText"; x: 38; y: 365; color: "#eaf3fa"; font.pixelSize: 26
                 text: "Liko nuvažiuoti    "+(host.tripRange<0 ? "—" : host.tripRange+(host.rangeMiles ? " mi" : " km"))
             }
             Text {
-                x: 38; y: 459; font.pixelSize: 20; color: "#b1bfcc"
+                x: 38; y: 409; font.pixelSize: 20; color: "#b1bfcc"
                 text: "Brūkšnys reiškia, kad patikimo rodmens nėra."
             }
             Text {
-                objectName: "rawText"; x: 38; y: 496; font.pixelSize: 19; color: "#b1bfcc"
+                objectName: "rawText"; x: 38; y: 439; font.pixelSize: 19; color: "#b1bfcc"
                 text: "APS kodai    Dabar  "+panel.raw(host.apsCurrent)+"      Vidurkis  "+panel.raw(host.apsMean)+"      Vienetas  "+panel.raw(host.apsUnit)
             }
             Rectangle {
-                x: 38; y: 545; width: 672; height: 118; radius: 21
+                x: 38; y: 482; width: 672; height: 182; radius: 21
                 color: "#101f2d"; border.color: "#264250"
-                Text { x: 24; y: 17; text: "HUD   /   Duomenų patikra"; color: "#79dfde"; font.pixelSize: 20; font.bold: true }
+                Text { x: 24; y: 17; objectName: "hudStatus"; text: ["HUD   /   Projekcija išjungta","HUD   /   Laukiama posūkio iki 60 s","HUD   /   Ruošiama rodyklė",
+                    "HUD   /   Komanda išsiųsta","HUD   /   Išvalymo komanda išsiųsta","HUD   /   Nėra atsako",
+                    "HUD   /   Nepavyko išvalyti!","HUD   /   Nepasiekiamas","HUD   /   Laukimo laikas baigėsi"][host.hudOutput] || "HUD"; color: "#79dfde"; font.pixelSize: 20; font.bold: true }
             }
             Text {
-                id: guide; objectName: "hudReading"; x: 62; y: 600; width: 540; font.pixelSize: 29
+                id: guide; objectName: "hudReading"; x: 62; y: 532; width: 540; font.pixelSize: 27
                 property int sample: host.hudReading
                 property int stateCode: sample & 15
                 property int glyph: (sample >> 4) & 15
@@ -133,7 +140,7 @@ Item {
                       "Nepalaikomas manevras","Duomenys paseno","—","Nėra ryšio","Maršrutas baigtas"][stateCode] || "—"))
             }
             Item {
-                objectName: "hudArrow"; x: 617; y: 575; width: 56; height: 56
+                objectName: "hudArrow"; x: 617; y: 512; width: 56; height: 56
                 visible: guide.stateCode===6 && guide.verb!==""; rotation: guide.glyph*22.5
                 Repeater {
                     model: 3
@@ -144,12 +151,53 @@ Item {
                     }
                 }
             }
-            Rectangle { x: 38; y: 668; width: 672; height: 1; color: "#2b3846" }
+            Rectangle {
+                objectName: "hudSwitch"; x: 56; y: 580; width: 636; height: 68; radius: 15
+                enabled: panel.hudOn || panel.hudReady
+                color: panel.hudOn ? "#552d35" : enabled ? "#196050" : "#1d3140"
+                Text {
+                    anchors.centerIn: parent; font.pixelSize: 23; font.bold: true
+                    color: parent.enabled ? "white" : "#8fa6b6"
+                    text: host.hudOutput===6 ? "Kartoti išvalymą" : panel.hudOn ? "Išjungti HUD" : "Rodyti ant stiklo"
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: if(panel.hudOn) host.probe(21); else panel.confirmHud=true
+                }
+            }
+            Rectangle { x: 38; y: 676; width: 672; height: 1; color: "#2b3846" }
             Text {
                 objectName: "syncText"; x: 38; y: 702; font.pixelSize: 21; color: "#d2dbe2"
                 text: "Žurnalas    "+panel.syncLabel+"   "+host.tripCount+"/12"
             }
             Text { x: 38; y: 748; font.pixelSize: 17; color: "#90a8bc"; text: "SensusCarPlay   /   "+host.version }
+            Rectangle {
+                objectName: "hudDialog"; visible: panel.confirmHud; anchors.fill: parent; color: "#ef0d141e"
+                MouseArea { anchors.fill: parent }
+                Rectangle {
+                    anchors.centerIn: parent; width: 684; height: 464; radius: 30
+                    color: "#142635"; border.color: "#38637a"
+                    Text { x: 34; y: 34; color: "#80e3ce"; font.pixelSize: 22; font.bold: true; text: "HUD   /   BANDYMAS   •   IHU 3.2" }
+                    Text { x: 34; y: 87; color: "white"; font.pixelSize: 34; text: "Projekcija ant stiklo" }
+                    Text {
+                        x: 34; y: 155; width: 616; wrapMode: Text.WordWrap
+                        font.pixelSize: 24; color: "#deebf3"; lineHeight: 1.15
+                        text: "Tik stovint, įjungus P. Sustabdyk gamyklinę „Volvo“ navigaciją. Rodyklė gali užstrigti arba sutrikti prietaisų skydelis. Prieš važiuodamas išjunk HUD bandymą ir patikrink, ar rodyklė dingo."
+                    }
+                    Rectangle {
+                        x: 34; y: 353; width: 268; height: 78; radius: 18; color: "#294355"
+                        Text { anchors.centerIn: parent; font.pixelSize: 24; color: "white"; text: "Atšaukti" }
+                        MouseArea { anchors.fill: parent; onClicked: panel.confirmHud=false }
+                    }
+                    Rectangle {
+                        x: 320; y: 353; width: 330; height: 78; radius: 18
+                        enabled: panel.hudReady && !panel.hudOn
+                        color: enabled ? "#196050" : "#294355"
+                        Text { anchors.centerIn: parent; font.pixelSize: 24; color: "white"; text: parent.enabled?"Stoviu · įjungti":"Nėra duomenų" }
+                        MouseArea { anchors.fill: parent; onClicked: { panel.confirmHud=false; host.probe(20) } }
+                    }
+                }
+            }
         }
     }
 }

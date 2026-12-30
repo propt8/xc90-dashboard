@@ -1,5 +1,13 @@
 // The whole receiver against a pretended radio: Bonjour, firewall, chip, and a phone that calls back. Time runs ten times faster.
 #define TEST
+#include <ihu/ihu.h>
+// Receiver startup and background use must never open the HUD without opt-in.
+static HANDLE CreateFileMappingW(HANDLE,void*,DWORD,DWORD,DWORD,const wchar_t*) { std::abort(); }
+static void *MapViewOfFile(HANDLE,DWORD,DWORD,DWORD,DWORD) { std::abort(); }
+static BOOL UnmapViewOfFile(const void*) { std::abort(); }
+static BOOL ReleaseMutex(HANDLE) { std::abort(); }
+static HANDLE CreateEventW(void*,BOOL,BOOL,const wchar_t*) { std::abort(); }
+static BOOL SetEvent(HANDLE) { std::abort(); }
 #include "../src/receiver.cpp"
 #include "../src/wipe.h"
 #include "../src/libraries.h"

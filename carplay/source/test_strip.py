@@ -139,12 +139,42 @@ assert '340' in item('rangeText').property('text')
 assert '32' in item('rawText').property('text')
 assert '1/12' in item('syncText').property('text')
 assert 'Nėra iAP2' in item('hudReading').property('text')
+click(334,710)
+assert calls==[11] and not item('hudDialog').isVisible()
 update(hudReading=(400<<8)|(12<<4)|6)
 assert 'Į kairę' in item('hudReading').property('text') and '400 m' in item('hudReading').property('text')
 assert item('hudArrow').isVisible() and item('hudArrow').rotation()==270
 update(fuelTenths=-1,useTenths=-1,regenTenths=-1)
 assert view.grabWindow().copy(10,56,748,856).save(str(here/'out/hud-fixture.png'))
+click(334,710)
+assert item('hudDialog').isVisible() and calls==[11]
+assert view.grabWindow().copy(10,56,748,856).save(str(here/'out/hud-confirm.png'))
+click(185,673)
+assert not item('hudDialog').isVisible() and calls==[11]
+click(334,710)
+update(hudReading=0)
+click(546,673)
+assert item('hudDialog').isVisible() and calls==[11]
+click(185,673)
 update(hudReading=(75<<8)|(4<<4)|6)
+click(334,710)
+click(546,673)
+assert calls==[11,20] and not item('hudDialog').isVisible(),calls
+update(hudOutput=3)
+assert 'išsiųsta' in item('hudStatus').property('text')
+click(334,710)
+assert calls==[11,20,21]
+update(hudOutput=6,hudReading=5)
+click(334,710)
+assert calls==[11,20,21,21]
+update(hudOutput=0,hudReading=2)
+click(334,710)
+click(546,673)
+assert calls==[11,20,21,21,20]
+update(hudOutput=1)
+assert '60 s' in item('hudStatus').property('text')
+calls[:]=[11]
+update(hudOutput=0,hudReading=(75<<8)|(4<<4)|6)
 assert item('hudArrow').rotation()==90 and '75 m' in item('hudReading').property('text')
 update(fuelTenths=32,useTenths=184,regenTenths=21)
 update(hudReading=5)

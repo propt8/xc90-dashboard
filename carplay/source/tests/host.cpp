@@ -4,6 +4,25 @@
 #include <ihu/ihu.h>
 #include "../src/session.h"
 #include "../src/input.h"
+#include "../src/xc90/hud.h"
+#include "../src/xc90/hud_frames.h"
+struct DisplaySink {
+    windshield::wire::Frame f{};
+    bool open() { return true; }
+    void close() {}
+    bool prepare(unsigned dir) {
+        f.prepare(dir); printf("TEST_GLASS guide %u\n",f.data[72]);return true;
+    }
+    bool show(unsigned dir,unsigned m) {
+        f.arrow(dir,m);
+        if(f.data[2]==1 && f.data[f.size-5]==f.key(dir))
+            printf("TEST_GLASS arrow %u %u\n",dir,m);
+        return true;
+    }
+    bool clear() {
+        f.clear(); if(!f.data[2] && !f.data[4]) puts("TEST_GLASS clear");return true;
+    }
+};
 #include <csignal>
 #include <cstdlib>
 #include <fstream>
@@ -36,8 +55,11 @@ int main(int,char **a) {
     shared::area=new shared::Area(); shared::clear();
     session::begin(s);
     printf("port %u\n",session::port[0]); fflush(stdout);
+    windshield::Driver<DisplaySink> glass;
     const unsigned begun=GetTickCount();
     while(GetTickCount()-begun<(unsigned)atoi(a[2])*1000) { session::step(20);
+        unsigned ms=GetTickCount();
+        glass.tick(ms,true,ms,shared::area->guidance,shared::area->guideAt);
         static unsigned previous=0;
         if(shared::area->guidance!=previous) {
             previous=shared::area->guidance;

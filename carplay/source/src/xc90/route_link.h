@@ -94,7 +94,9 @@ struct Link {
             proofSent=true; message(0xaa03); field(0,proof,len); finish();
         } else if(id==0xaa05 && proofSent) accepted=true;
         if(phase==Open && identified && accepted) {
-            phase=Ready; message(0x5200); finish();
+            phase=Ready; message(0x5200);
+            // Ask whether the source supports route guidance, without requesting a name.
+            field(2,nullptr,0); finish();
         }
     }
     void receive(const Byte *data,U length) {

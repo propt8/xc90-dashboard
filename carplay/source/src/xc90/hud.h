@@ -1,0 +1,56 @@
+#pragma once
+#include "guidance.h"
+namespace windshield {
+enum Output : unsigned { Off, Armed, Rendering, Sent, Cleared, Unavailable, ClearFailed, Stopped, TimedOut };
+constexpr unsigned RenderMs=2800,RefreshMs=800,WindowMs=1500;
+inline bool usable(unsigned reading) {
+    unsigned dir=(reading>>4)&15;
+    return (reading&15)==guidance::Live && !(dir&1) && dir!=8 && (reading>>8)<guidance::Unknown;
+}
+inline bool mayWait(unsigned reading) {
+    return reading==guidance::Waiting || reading==guidance::Incomplete ||
+           reading==guidance::Expired || reading==guidance::NoRoute;
+}
+// A permit is only issued from the visible app. It expires on lost focus, lost
+// updates, or teardown. IPC acknowledgement does not prove optical output.
+template<class Client> struct Driver {
+    Client client{};
+    unsigned state=Off,direction=16,begin=0,last=0;
+    bool pending=false;
+    unsigned stop(unsigned reason) {
+        if(pending) {
+            for(unsigned i=0;i<3 && pending;i++) pending=!client.clear();
+            if(pending) return state=ClearFailed;
+            if(reason==Off) reason=Cleared;
+        }
+        client.close(); direction=16;
+        return state=reason;
+    }
+    unsigned tick(unsigned now,bool permit,unsigned beat,unsigned sample,unsigned at) {
+        if(state==ClearFailed) return state;
+        // The user can confirm while parked, then start a route on the phone.
+        // Never open the car endpoint in this waiting period.
+        if(permit && now-beat<WindowMs && direction==16 && !pending && mayWait(sample)) {
+            if(state!=Armed) begin=now;
+            return state=now-begin<60000 ? Armed : TimedOut;
+        }
+        if(!permit || now-beat>=WindowMs || !usable(sample) || now-at>=guidance::MaxAge) {
+            if(state==Armed) return state=Off;
+            if(pending || direction!=16) return stop(Off);
+            return state;
+        }
+        const unsigned dir=(sample>>4)&15;
+        if(dir!=direction) {
+            if(pending && stop(Off)==ClearFailed) return state;
+            if(!client.open() || !client.prepare(dir)) return stop(Unavailable);
+            begin=now; direction=dir;
+            return state=Rendering;
+        }
+        if(now-begin<RenderMs || (pending && now-last<RefreshMs)) return state;
+        pending=true; // even a lost acknowledgement may have shown an arrow
+        if(!client.show(dir,sample>>8)) return stop(Unavailable);
+        last=now;
+        return state=Sent;
+    }
+};
+}

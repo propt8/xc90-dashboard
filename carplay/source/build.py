@@ -53,7 +53,7 @@ with tempfile.TemporaryDirectory(dir=out) as tmp:
     shutil.copy(exe, pkg)
     shutil.copy(helper, pkg)
     shutil.copy(tester, pkg)
-    for name in ['LICENSE','LICENSE-host.txt','LICENSE-sdk.txt','LICENSE-xc90.txt','NOTICE.txt']:
+    for name in ['LICENSE','LICENSE-host.txt','LICENSE-hud.txt','LICENSE-sdk.txt','LICENSE-xc90.txt','NOTICE.txt']:
         shutil.copy(name,pkg/(name if name.endswith('.txt') else name+'.txt'))
     shutil.copy(br/'LICENSE.txt',pkg/'LICENSE-bearssl.txt')
     (pkg/'qml').mkdir()

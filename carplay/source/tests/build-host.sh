@@ -28,3 +28,4 @@ clang++ -std=c++17 -O1 -g -Wall -Wno-unused-function -fsanitize=${SANITIZERS:-ad
 clang++ -std=c++17 -O1 -g -Wall -Wno-unused-function -fsanitize=${SANITIZERS:-address,undefined} -Itests/fake tests/weather.cpp -o "$T/weather"
 
 clang++ -std=c++17 -O1 -g -Wall -Wno-unused-function -fsanitize=${SANITIZERS:-address,undefined} -Itests/fake tests/guidance.cpp -o "$T/guidance"
+clang++ -std=c++17 -O1 -g -Wall -Wno-unused-function -fsanitize=${SANITIZERS:-address,undefined} -Itests/fake tests/windshield.cpp -o "$T/windshield"

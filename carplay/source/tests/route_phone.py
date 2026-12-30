@@ -31,7 +31,7 @@ def setup_route(line,events,stream,key,derive):
     push(message(4,0xaa00)); ack(); assert len(response(0xaa01))>20
     push(message(5,0xaa02,bytes.fromhex("0018 0000")+bytes(range(20)))); ack()
     assert len(response(0xaa03))>20
-    push(message(6,0xaa05)); ack(); assert response(0x5200)==b""
+    push(message(6,0xaa05)); ack(); assert response(0x5200)==bytes.fromhex("0004 0002")
     def chan(uuid):
         return line.ask('SETUP','/1',{'streams':[dict(type=130,clientTypeUUID=uuid,seed=82)]})['streams']
     assert not chan("unrelated")
@@ -46,7 +46,7 @@ def setup_route(line,events,stream,key,derive):
     deliver(turn[:11]);deliver(turn[11:]);ack()
     guidance=message(8,0x5201,bytes.fromhex('0005 0001 01 0006 000d 0002 0008 000a 00000190'))
     deliver(guidance);ack()
-    time.sleep(.15)
+    time.sleep(3.12)
     deliver(message(9,0x5201,bytes.fromhex('0005 0001 00')));ack()
     time.sleep(.12)
     line.ask("TEARDOWN","/1",dict(streams=[dict(type=130,streamID=1)]))

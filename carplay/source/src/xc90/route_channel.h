@@ -57,6 +57,7 @@ struct RouteData {
 static RouteData routeData;
 static void routeEnd() {
     routeData.close(); navigation.close(); routeOffered=false;
+    if(shared::area) __atomic_store_n(&shared::area->hudPermit,0u,__ATOMIC_RELEASE);
     if(shared::area) __atomic_store_n(&shared::area->guidance,0u,__ATOMIC_RELEASE);
 }
 static void routeTick(unsigned now) {

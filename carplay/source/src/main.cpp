@@ -17,7 +17,7 @@ void operator delete(void *, unsigned int) noexcept {}
 
 static wchar_t g_dir[260], g_base[260];                  /* "\HDD3\Qt\0x000000E7\app\" and the folder above it */
 #include "shared.h"
-#include "xc90/guidance.h"
+#include "xc90/hud.h"
 #include "decoder.h"
 #include "paint.h"
 #include "input.h"
@@ -214,7 +214,8 @@ public:
       }
     }
     if(!on) {
-      if(stats.active) { set("hudReading",0); stats.end(); location.stop(); set("locationState",0); }
+      if(shared::area) __atomic_store_n(&shared::area->hudPermit,0u,__ATOMIC_RELEASE);
+      if(stats.active) { set("hudReading",0); set("hudOutput",0); stats.end(); location.stop(); set("locationState",0); }
       xc90::display.close();
       return;
     }
@@ -223,6 +224,12 @@ public:
     if((guide&15)==guidance::Live &&
        GetTickCount()-__atomic_load_n(&shared::area->guideAt,__ATOMIC_ACQUIRE)>=guidance::MaxAge)
         guide=guidance::Expired;
+    auto &a=*shared::area;
+    __atomic_store_n(&a.hudBeat,(unsigned)GetTickCount(),__ATOMIC_RELEASE);
+    const unsigned state=__atomic_load_n(&a.hudState,__ATOMIC_ACQUIRE);
+    const unsigned request=__atomic_load_n(&a.hudPermit,__ATOMIC_ACQUIRE);
+    set("hudOutput",request==1 && state!=windshield::Rendering && state!=windshield::Sent ?
+        (int)windshield::Armed : (int)state);
     set("hudReading",(int)guide);
     if(!stats.active) stats.begin();
     if(stats.due()) {
@@ -291,6 +298,20 @@ public:
   }
   void showLibraries() { set("libraryDone",(int)libraries::done); set("libraryCount",(int)libraries::count); set("libraryKept",(int)libraries::kept); set("libraryCopying",(int)libraries::copying); set("libraries",(int)libraries::state); }
   void onProbe(int what) {
+    if(what==20 || what==21) {
+      if(!shared::area) return;
+      auto &a=*shared::area;
+      if(what==21) __atomic_store_n(&a.hudPermit,2u,__ATOMIC_RELEASE);
+      else if(watching.get() && xc90::display.mode()==xc90::Display::Details) {
+          const unsigned sample=__atomic_load_n(&a.guidance,__ATOMIC_ACQUIRE);
+          const unsigned output=__atomic_load_n(&a.hudState,__ATOMIC_ACQUIRE);
+          if(output==windshield::ClearFailed || output==windshield::Stopped) return;
+          if(windshield::mayWait(sample) || (windshield::usable(sample) &&
+             GetTickCount()-__atomic_load_n(&a.guideAt,__ATOMIC_ACQUIRE)<guidance::MaxAge))
+              __atomic_store_n(&a.hudPermit,1u,__ATOMIC_RELEASE);
+      }
+      return;
+    }
     if(xc90::display.command(what,watching.get()!=0)) {
       if(what>=11 && what<=19) view->as<QQuickWindow>()->update();
       return;

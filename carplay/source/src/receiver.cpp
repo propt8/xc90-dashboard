@@ -24,6 +24,7 @@ static unsigned begun;
 #include "choice.h"
 #include "places.h"
 #include "call.h"
+#include "xc90/hud_worker.h"
 using namespace check;
 static Status status;
 static wchar_t base[260];
@@ -154,6 +155,7 @@ static int work(bool byRadio) {
         // On the cable the phone is looked for in Bonjour, without it among the guests of the hotspot.
         for(int i=0;i<4;i++) if(!(thread[i]=CreateThread(0,0,!i && sock::four ? call::run : work[i],0,0,0))) ihu_log(L"[receiver] no thread %d, error %u",i,GetLastError());
         HANDLE way=CreateThread(0,0,route::run,0,0,0),listen=CreateThread(0,0,wheel::run,0,0,0),told=CreateThread(0,0,present::run,0,0,0);
+        HANDLE hudThread=windshield::start();
         while(!shared::area->stop) {
             if(GetTickCount()-looked>1000) {
                 looked=GetTickCount();
@@ -181,6 +183,7 @@ static int work(bool byRadio) {
         if(!leave) ihu_log(L"[receiver] stopped by the app");
         finder::stop=call::stop=over=1; route::over=1; quiet::shown=0; wheel::over=present::over=1;
         session::finish();
+        windshield::finish(hudThread);
         if(!dim::finished) dim::finished=1;
         // The radio gets its source back while quiet.h still tells which one plays.
         if(way) { for(unsigned t=GetTickCount();GetTickCount()-t<4000 && WaitForSingleObject(way,50);) shared::area->source=quiet::source; CloseHandle(way); }

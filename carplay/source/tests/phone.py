@@ -208,9 +208,11 @@ finally:
     time.sleep(.2); open(work+'/data/stop', 'w').close(); out = prog.communicate(timeout=20)[0]; print(out)
 assert prog.returncode == 0
 if hud:
+    assert [x for x in out.splitlines() if x.startswith("TEST_GLASS")] == [
+        "TEST_GLASS guide 12","TEST_GLASS arrow 12 400","TEST_GLASS clear"],out[-2100:]
     assert 'TEST_HUD 102598' in out and 'TEST_HUD 8' in out, out[-1400:]
     assert out.rsplit('TEST_HUD ',1)[1].startswith('0')
-else: assert 'TEST_HUD ' not in out
+else: assert 'TEST_HUD ' not in out and 'TEST_GLASS' not in out
 st = out.split('status ')[1]
 assert f'main {n1} 748x808 map {n2} 640x480 broken {n2} audio 6 ended 1' in st and 'paired 1 verified 1 chip 1 session 1 offers 1 live 1 events 1' in st, st
 p = struct.unpack('<3520h', open(work+'/data/sound', 'rb').read()[:7040]); music = lambda n: tuple(-300+1000*n+i for i in range(704))
