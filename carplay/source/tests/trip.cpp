@@ -100,6 +100,45 @@ int main(){
     assert(requests.back().find("H01")!=std::string::npos);
     now+=4000; hook::tick(); hook::tick(); hook::tick();
     assert(t.reported()==12 && requests.back()==tripReport && !claimed);
+    // Auto HUD retries an unanswered discovery once, never a rejection or an active link.
+    windshield::DiscoveryRetry recovery{};
+    const unsigned silent=263u|(4u<<4);
+    assert(!recovery.due(0xfffffff0u,true,silent));
+    assert(!recovery.due(4983,true,silent));
+    assert(recovery.due(4984,true,silent));
+    assert(!recovery.due(60000,true,silent));
+    recovery={};
+    for(unsigned other:{263u|(8u<<4),519u,live,0u}) {
+        assert(!recovery.due(0,true,other));
+        assert(!recovery.due(6000,true,other));
+    }
+    assert(!recovery.due(7000,false,silent));
+    assert(!recovery.due(14000,true,silent));
+    assert(!recovery.due(20000,true,live));
+    assert(!recovery.due(30000,true,silent));
+    assert(recovery.due(35000,true,silent));
+
+    hud.begin();
+    const auto base=requests.size();
+    hud.observe(2,0,false,0); hud.observe(2,0,true,61000);
+    hud.observe(2,0,true,120999); flush(); assert(requests.size()==base);
+    hud.observe(2,0,true,121000); flush();
+    assert(requests.back().find("\"code\":\"waiting\"")!=std::string::npos);
+    hud.observe(2,0,true,192000); flush(); assert(requests.size()==base+1);
+    // Blank glass can be reported even if the output service acknowledged a turn.
+    hud.blank(live,windshield::Sent,true,201000);
+    hud.blank(live,windshield::Sent,true,201001);
+    flush(); flush(); assert(requests.size()==base+2);
+    assert(requests.back().substr(requests.back().find("\r\n\r\n")+4)==
+        "{\"version\":\"" XC90_VERSION "\",\"kind\":\"hud_error\",\"code\":\"blank\",\"elapsed_ms\":201000,\"auto_hud\":1,\"guide_state\":6,\"output_state\":3}");
+    offline=true;
+    hud.blank(silent,0,true,240000); flush();
+    for(unsigned delay:{4000u,10000u,20000u}) {now+=delay;hook::tick();hook::tick();hook::tick();}
+    assert(hud.status()==hook::FAILED);
+    offline=false;
+    hud.blank(silent,0,true,280000); flush();
+    assert(hud.status()==hook::SENT);
+    assert(requests.back().find("\"reason\":1,\"iap_stream\":0,\"iap_reply\":1")!=std::string::npos);
     puts("PASS: HUD faults, deduplication, privacy, interleaving and bounded retry");
     puts("PASS: missing sources, automatic first + 12 + change, rollover, session reset");
 }

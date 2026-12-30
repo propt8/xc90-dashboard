@@ -56,9 +56,11 @@ int main(int,char **a) {
     session::begin(s);
     printf("port %u\n",session::port[0]); fflush(stdout);
     windshield::Driver<DisplaySink> glass;
+    windshield::DiscoveryRetry recovery{};
     const unsigned begun=GetTickCount();
     while(GetTickCount()-begun<(unsigned)atoi(a[2])*1000) { session::step(20);
         unsigned ms=GetTickCount();
+        if(recovery.due(ms,s.now!=0,shared::area->guidance)) shared::area->routeRetry=2;
         windshield::automatic(*shared::area,true,s.now!=0,ms);
         glass.tick(ms,shared::area->hudPermit==1,ms,shared::area->guidance,shared::area->guideAt);
         static unsigned previous=0;

@@ -8,26 +8,41 @@ namespace xc90 {
 struct HudLog {
     enum Code : unsigned {
         H01=1, H08=8, NoChannel, Incomplete, Unsupported, Expired,
-        NoResponse, ClearFailed, Stopped, TimedOut, SaveFailed, DeleteFailed, Count
+        NoResponse, ClearFailed, Stopped, TimedOut, SaveFailed, DeleteFailed, Waiting, Blank, Count
     };
     struct Event {
-        unsigned code,ms,automatic,guide,output,transport;
+        unsigned code,ms,automatic,guide,output,transport,reason;
     };
     Event queue[Count]{};
     unsigned head=0,size=0,seen=0,lastGuide=~0u,since=0;
-    bool submitted=false;
+    bool submitted=false,wasAuto=false;
     void begin() {
         // Preserve unsent events across reconnects, reset per-connection deduplication.
-        seen=0; lastGuide=~0u; submitted=false;
+        seen=0; lastGuide=~0u; submitted=wasAuto=false;
     }
-    void record(unsigned code,unsigned ms,bool automatic,unsigned guide,unsigned output,unsigned transport=0) {
+    void record(unsigned code,unsigned ms,bool automatic,unsigned guide,unsigned output,unsigned transport=0,unsigned reason=0) {
         if(!code || code>=Count || (seen&(1u<<code)) || size==Count) return;
         seen|=1u<<code;
-        queue[(head+size++)%Count]={code,ms,automatic,guide&15,output,transport};
+        queue[(head+size++)%Count]={code,ms,automatic,guide&15,output,transport,reason};
+    }
+    // A positive IPC reply does not guarantee visible glass. A driver can
+    // explicitly report a blank display, including after a failed delivery.
+    void blank(unsigned reading,unsigned output,bool automatic,unsigned ms) {
+        if(size || hook::hudLog.pending()) return;
+        const unsigned issue=(reading&15)==guidance::Invalid ? reading>>8 : 0;
+        seen&=~(1u<<Blank);
+        record(Blank,ms,automatic,reading,output,issue==H01 ? (reading>>4)&15 : 0,issue<=H08?issue:0);
     }
     void observe(unsigned reading,unsigned output,bool automatic,unsigned ms) {
         const unsigned guide=reading&15;
-        if(lastGuide!=guide) { lastGuide=guide; since=ms; }
+        if(lastGuide!=guide || (guide==guidance::Waiting && wasAuto!=automatic)) {
+            lastGuide=guide; since=ms;
+        }
+        wasAuto=automatic;
+        // The automatic mode has no manual 60-second arming timeout.
+        // Report prolonged initial silence only, never a known ended route.
+        if(automatic && guide==guidance::Waiting && output==windshield::Off && ms-since>=60000)
+            record(Waiting,ms,automatic,guide,output);
         if(output>=windshield::Unavailable && output<=windshield::TimedOut)
             record(NoResponse+output-windshield::Unavailable,ms,automatic,guide,output);
         if(guide==guidance::Invalid) {
@@ -45,7 +60,7 @@ struct HudLog {
         static const char *const names[]={
             "", "H01","H02","H03","H04","H05","H06","H07","H08",
             "no_iap2","incomplete","unsupported","expired","no_response",
-            "clear_failed","stopped","timed_out","save_failed","delete_failed"
+            "clear_failed","stopped","timed_out","save_failed","delete_failed","waiting","blank"
         };
         static_assert(sizeof names/sizeof names[0]==Count,"HUD codes");
         const Event e=queue[head];
@@ -58,7 +73,8 @@ struct HudLog {
         body.field("auto_hud",e.automatic);
         body.field("guide_state",e.guide);
         body.field("output_state",e.output);
-        if(e.code==H01) {
+        if(e.reason) body.field("reason",e.reason);
+        if(e.code==H01 || e.reason==H01) {
             body.field("iap_stream",e.transport&3);
             body.field("iap_reply",e.transport>>2);
         }

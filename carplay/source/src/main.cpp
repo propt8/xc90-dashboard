@@ -201,6 +201,7 @@ public:
   weather::Location location{};
   xc90::Journey journey{};
   xc90::HudLog hudErrors{};
+  windshield::DiscoveryRetry discoveryRetry{};
   void trackJourney() {
     if(!shared::area || running!=1 || !shared::area->status.now) {
       if(journey.active) {
@@ -213,7 +214,10 @@ public:
     }
     const unsigned now=GetTickCount();
     const unsigned session=shared::area->status.session;
-    if(!journey.active || journey.session!=session) hudErrors.begin();
+    if(!journey.active || journey.session!=session) {
+      hudErrors.begin();
+      discoveryRetry={};
+    }
     if(!journey.due(session,now)) return;
     int x,y;
     if(location.sample(&x,&y,false)) journey.fix(x,y,now);
@@ -236,6 +240,8 @@ public:
     if(wasAuto && windshield::fault(state)) changeAutoHud(false,true);
     hook::tick();
     if(!on) {
+      discoveryRetry.waiting=false;
+      hudErrors.lastGuide=~0u;
       if(shared::area) windshield::automatic(*shared::area,autoHud.enabled,false,0);
       if(stats.active) { set("hudReading",0); set("hudOutput",0); stats.end(); }
       // A clear can fail just after the view is hidden.
@@ -255,6 +261,10 @@ public:
     __atomic_store_n(&a.hudBeat,beat,__ATOMIC_RELEASE);
     windshield::automatic(a,autoHud.enabled,true,beat);
     hudErrors.observe(guide,state,wasAuto,beat-journey.start);
+    if(discoveryRetry.due(beat,autoHud.enabled,guide)) {
+      unsigned idle=0;
+      __atomic_compare_exchange_n(&a.routeRetry,&idle,2u,false,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE);
+    }
     const unsigned request=__atomic_load_n(&a.hudPermit,__ATOMIC_ACQUIRE);
     set("hudOutput",request==1 && state!=windshield::Rendering && state!=windshield::Sent ?
         (int)windshield::Armed : (int)state);
@@ -275,6 +285,7 @@ public:
     hudErrors.send();
     if(lastHudSync!=hudErrors.status()) {
       lastHudSync=hudErrors.status();
+      set("hudDeliveryError",lastHudSync==hook::FAILED ? hook::hudLog.error : 0);
       set("hudSync",lastHudSync);
     }
     int next=stats.submitted ? hook::tripLog.state : 0;
@@ -334,6 +345,15 @@ public:
           return;
       }
       changeAutoHud(what==22);
+      return;
+    }
+    if(what==27) {
+      if(shared::area && journey.active && watching.get() && xc90::display.mode()==xc90::Display::Details) {
+        const auto &a=*shared::area;
+        hudErrors.blank(__atomic_load_n(&a.guidance,__ATOMIC_ACQUIRE),
+                        __atomic_load_n(&a.hudState,__ATOMIC_ACQUIRE),
+                        autoHud.enabled,GetTickCount()-journey.start);
+      }
       return;
     }
     if(what==24) {

@@ -90,7 +90,9 @@ static void routeEnd(bool streamOnly) {
     if(shared::area) __atomic_store_n(&shared::area->guidance,0u,__ATOMIC_RELEASE);
 }
 static void routeTick(unsigned now) {
-    const bool retry=__atomic_exchange_n(&shared::area->routeRetry,0u,__ATOMIC_ACQ_REL)!=0;
+    const unsigned request=__atomic_exchange_n(&shared::area->routeRetry,0u,__ATOMIC_ACQ_REL);
+    const bool retry=request==1 || (request==2 && navigation.error==guidance::Link::Silent &&
+                                      !navigation.have && detectReply!=2);
     if(routeOffered && !waitForStream && status->now && events.line!=None && events.c.on &&
        (navigation.phase==guidance::Link::Off || (retry && navigation.retryable()))) {
         detectSeq=detectReply=0;

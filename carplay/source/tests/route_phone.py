@@ -29,6 +29,8 @@ def setup_route(line,events,stream,key,derive):
     for _ in range(4):
         time.sleep(2)
         line.ask("POST","/feedback")
+    # No user action or late SETUP yet. Auto HUD retries once after H01.
+    assert read()==marker
     def chan(uuid):
         return line.ask('SETUP','/1',{'streams':[dict(type=130,clientTypeUUID=uuid,seed=82)]})['streams']
     assert not chan("unrelated")
@@ -39,7 +41,7 @@ def setup_route(line,events,stream,key,derive):
     def deliver(data):
         header=struct.pack('>I4s8x4s12x',32+len(data),b'asyn',b'comm')
         tunnel.send(header+data,pieces=12)
-    assert read()==marker  # one fresh discovery when the late stream connects
+    assert read()==marker  # next probe in the same recovery cycle
     deliver(marker[:2]); deliver(marker[2:])
     syn=read()
     assert syn[4]==128 and sum(syn[:9])%256==0

@@ -3,6 +3,23 @@
 namespace windshield {
 enum Output : unsigned { Off, Armed, Rendering, Sent, Cleared, Unavailable, ClearFailed, Stopped, TimedOut };
 constexpr unsigned RenderMs=2800,RefreshMs=800,WindowMs=1500;
+// Only restart a silent discovery once per CarPlay session. The receiver
+// rechecks for a late reply before consuming the request. This grants no permit.
+struct DiscoveryRetry {
+    unsigned since=0;
+    bool waiting=false,used=false;
+    bool due(unsigned now,bool selected,unsigned reading) {
+        if(used) return false;
+        if(!selected || (reading&15)!=guidance::Invalid || (reading>>8)!=1 || ((reading>>6)&3)==2) {
+            waiting=false;
+            return false;
+        }
+        if(!waiting) { waiting=true; since=now; }
+        if(now-since<5000) return false;
+        used=true;
+        return true;
+    }
+};
 inline bool usable(unsigned reading) {
     unsigned dir=(reading>>4)&15;
     return (reading&15)==guidance::Live && !(dir&1) && dir!=8 && (reading>>8)<guidance::Unknown;

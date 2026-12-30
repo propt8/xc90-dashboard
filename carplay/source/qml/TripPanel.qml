@@ -215,12 +215,23 @@ Item {
                 text: "Žurnalas    "+panel.syncLabel+"   "+host.tripCount+"/12"
             }
             Text {
-                objectName: "hudSyncText"; x: 428; y: 702; font.pixelSize: 21
+                objectName: "hudSyncText"; x: 398; y: 697; font.pixelSize: 18
                 visible: host.hudSync>0
                 color: host.hudSync===3 ? "#78efad" : host.hudSync===4 ? "#ffb340" : "#d2dbe2"
-                text: "HUD    "+["","Eilėje","Siunčiama","Išsiųsta","Neišsiųsta","Kartojama"][host.hudSync]
+                text: "HUD    "+["","Eilėje","Siunčiama","Išsiųsta","Neišsiųsta","Kartojama"][host.hudSync] +
+                      (host.hudSync===4 ? ([""," · tinklas"," · TLS"," · HTTP"," · leidimas"," · adresas"][host.hudDeliveryError] || "") : "")
             }
-            Text { x: 38; y: 748; font.pixelSize: 17; color: host.autoHudError ? "#ffb340" : "#90a8bc"; text: host.autoHudError ? host.autoHudWarning : "XC90 CarPlay   /   "+host.version }
+            Rectangle {
+                objectName: "hudReport"; x: 398; y: 730; width: 312; height: 62; radius: 14
+                enabled: host.hudSync===0 || host.hudSync===3 || host.hudSync===4
+                color: enabled ? "#233548" : "#182634"
+                Text {
+                    anchors.centerIn: parent; font.pixelSize: 21; color: parent.enabled ? "white" : "#90a8bc"
+                    text: parent.enabled ? "Siųsti HUD klaidą" : "Laukiama siuntimo"
+                }
+                MouseArea { anchors.fill: parent; onClicked: host.probe(27) }
+            }
+            Text { x: 38; y: 736; width: 350; wrapMode: Text.WordWrap; font.pixelSize: 17; color: host.autoHudError ? "#ffb340" : "#90a8bc"; text: host.autoHudError ? host.autoHudWarning : "XC90 CarPlay   /   "+host.version }
             Rectangle {
                 objectName: "hudDialog"; visible: panel.confirmHud; anchors.fill: parent; color: "#ef0d141e"
                 MouseArea { anchors.fill: parent }

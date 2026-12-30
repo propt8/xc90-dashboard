@@ -128,6 +128,15 @@ assert '340' in item('rangeText').property('text')
 assert '32' in item('rawText').property('text')
 assert '1/12' in item('syncText').property('text')
 assert not item('hudSyncText').isVisible()
+click(560,865)
+assert calls.pop()==27 and calls==[11],calls
+update(hudSync=2)
+click(560,865)
+assert calls==[11]
+update(hudSync=4,hudDeliveryError=1)
+assert "tinklas" in item("hudSyncText").property("text")
+assert item("hudSyncText").x()+item("hudSyncText").property("paintedWidth")<=710
+update(hudDeliveryError=0)
 for state,label in [(1,'Eilėje'),(2,'Siunčiama'),(3,'Išsiųsta'),(4,'Neišsiųsta'),(5,'Kartojama')]:
     update(hudSync=state)
     assert item('hudSyncText').isVisible() and label in item('hudSyncText').property('text')
