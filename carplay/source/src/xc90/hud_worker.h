@@ -14,15 +14,18 @@ static DWORD run(void*) {
         unsigned previous=driver.state;
         if(permit==2) {
             driver.stop(Off);
-            __atomic_store_n(&a.hudPermit,0u,__ATOMIC_RELEASE);
         } else if(permit || driver.pending || driver.state==Armed || driver.direction!=16) {
             driver.tick(GetTickCount(),permit==1,beat,reading,at);
-            if(driver.state!=Armed && driver.state!=Rendering && driver.state!=Sent)
-                __atomic_store_n(&a.hudPermit,0u,__ATOMIC_RELEASE);
         }
         if(previous!=driver.state) {
             __atomic_store_n(&a.hudState,driver.state,__ATOMIC_RELEASE);
             ihu_log(L"[hud] output state %u",driver.state);
+        }
+        // Publish faults before releasing the permit. Preserve a new stop
+        // request if the operator pressed Stop during a slow call.
+        if(permit && driver.state!=Armed && driver.state!=Rendering && driver.state!=Sent) {
+            unsigned expected=permit;
+            __atomic_compare_exchange_n(&a.hudPermit,&expected,0u,false,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE);
         }
         Sleep(80);
     }

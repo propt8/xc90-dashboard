@@ -18,6 +18,7 @@ class Window(tile.TileSim):
         self.guide=self.area+0x200000+4*(6+3+64+1+8)
         self.status=self.guide+20
         self.saw_live=False
+        self.saw_permit=False
         self.started=None
         return 0x500
     def MapViewOfFile(self,h,*args):
@@ -33,6 +34,9 @@ class Window(tile.TileSim):
             assert self.props['tripRange']==337 and self.props['apsCurrent']==90
             assert self.props['tripSync']==4
             assert self.props['hudReading']==5 and self.saw_live,(self.props.get('hudReading'),self.saw_live,self.started,self.r32(self.guide),self.r32(self.guide+4))
+            expected=(self.root/"HDD3/Qt/0x000000E9/data/hud-auto").exists()
+            assert bool(self.props.get('autoHud'))==expected and self.saw_permit==expected
+            print("ARM: restored Auto HUD",expected,"issued permit",self.saw_permit)
             print("ARM: live guidance expired independently of the receiver")
             if self.o.gps and not self.o.gps_refuses:
                 assert self.props['locationState']==3
@@ -45,7 +49,9 @@ class Window(tile.TileSim):
             # The receiver starts after shared memory initialization, emits one turn, then freezes.
             if ms-self.started<200:
                 self.wr(self.guide,struct.pack("<2I",(400<<8)|(12<<4)|6,self.started))
-            if self.props.get('hudReading')==102598: self.saw_live=True
+            if self.props.get('hudReading')==102598:
+                self.saw_live=True
+                if self.r32(self.guide+8)==1:self.saw_permit=True
             self.wr(self.status,struct.pack("<4I",0x36504353,1,ms,5))
             self.w32(self.status+27*4,1)
         return ms

@@ -24,6 +24,7 @@ static wchar_t g_dir[260], g_base[260];                  /* "\HDD3\Qt\0x000000E7
 #include "export.h"
 #include "wipe.h"
 #include "boot.h"
+#include "xc90/hud_auto.h"
 #define ihu_log(text,...) ihu_log(L"%u " text,GetTickCount(),##__VA_ARGS__)
 #include "voice.h"
 #include "libraries.h"
@@ -196,7 +197,18 @@ public:
   // The picture of the middle screen: on the whole screen only. It is drawn over everything, also over the tile's button.
   xc90::Collector stats{};
   weather::Location location{};
+  windshield::Preference autoHud{};
+  void changeAutoHud(bool on,bool failed=false) {
+    if(!on && shared::area && !failed)
+        __atomic_store_n(&shared::area->hudPermit,2u,__ATOMIC_RELEASE);
+    const bool saved=autoHud.save(g_base,on);
+    set("autoHud",autoHud.enabled);
+    set("autoHudError",!saved ? (on?1:2) : failed?3:0);
+  }
   void tripTick(bool on) {
+    if(shared::area && autoHud.enabled &&
+       windshield::fault(__atomic_load_n(&shared::area->hudState,__ATOMIC_ACQUIRE)))
+        changeAutoHud(false,true);
     hook::tick();
     if(const char *json=weather::tick(on,stats.active && !stats.pending && stats.submitted>0,location.place)) {
       // The API emits ASCII JSON with Unicode escapes. Reject other encodings.
@@ -214,7 +226,7 @@ public:
       }
     }
     if(!on) {
-      if(shared::area) __atomic_store_n(&shared::area->hudPermit,0u,__ATOMIC_RELEASE);
+      if(shared::area) windshield::automatic(*shared::area,autoHud.enabled,false,0);
       if(stats.active) { set("hudReading",0); set("hudOutput",0); stats.end(); location.stop(); set("locationState",0); }
       xc90::display.close();
       return;
@@ -225,7 +237,9 @@ public:
        GetTickCount()-__atomic_load_n(&shared::area->guideAt,__ATOMIC_ACQUIRE)>=guidance::MaxAge)
         guide=guidance::Expired;
     auto &a=*shared::area;
-    __atomic_store_n(&a.hudBeat,(unsigned)GetTickCount(),__ATOMIC_RELEASE);
+    const unsigned beat=GetTickCount();
+    __atomic_store_n(&a.hudBeat,beat,__ATOMIC_RELEASE);
+    windshield::automatic(a,autoHud.enabled,true,beat);
     const unsigned state=__atomic_load_n(&a.hudState,__ATOMIC_ACQUIRE);
     const unsigned request=__atomic_load_n(&a.hudPermit,__ATOMIC_ACQUIRE);
     set("hudOutput",request==1 && state!=windshield::Rendering && state!=windshield::Sent ?
@@ -298,6 +312,15 @@ public:
   }
   void showLibraries() { set("libraryDone",(int)libraries::done); set("libraryCount",(int)libraries::count); set("libraryKept",(int)libraries::kept); set("libraryCopying",(int)libraries::copying); set("libraries",(int)libraries::state); }
   void onProbe(int what) {
+    if(what==22 || what==23 || (what==21 && autoHud.enabled)) {
+      if(what==22 && shared::area &&
+         windshield::fault(__atomic_load_n(&shared::area->hudState,__ATOMIC_ACQUIRE))) {
+          set("autoHudError",3);
+          return;
+      }
+      changeAutoHud(what==22);
+      return;
+    }
     if(what==20 || what==21) {
       if(!shared::area) return;
       auto &a=*shared::area;
@@ -378,6 +401,8 @@ public:
   }
   void begin() {
     set("nativeHost",1);
+    autoHud.load(g_base);
+    set("autoHud",autoHud.enabled);
     voice::old=boot::there(boot::in(g_base,L"music-old")); set("oldMusic",voice::old);
     if(shared::open()) { startDecoder(); voice::begin(); }
     readStatus();

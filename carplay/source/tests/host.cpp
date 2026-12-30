@@ -59,7 +59,8 @@ int main(int,char **a) {
     const unsigned begun=GetTickCount();
     while(GetTickCount()-begun<(unsigned)atoi(a[2])*1000) { session::step(20);
         unsigned ms=GetTickCount();
-        glass.tick(ms,true,ms,shared::area->guidance,shared::area->guideAt);
+        windshield::automatic(*shared::area,true,s.now!=0,ms);
+        glass.tick(ms,shared::area->hudPermit==1,ms,shared::area->guidance,shared::area->guideAt);
         static unsigned previous=0;
         if(shared::area->guidance!=previous) {
             previous=shared::area->guidance;

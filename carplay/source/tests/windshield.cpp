@@ -48,6 +48,7 @@ static BOOL SetEvent(HANDLE h) {
 void ihu_log(const wchar_t*,...){}
 static unsigned sample(unsigned meters,unsigned dir) {return meters<<8|dir<<4|guidance::Live;}
 static unsigned steps;
+static bool autoSession;
 void Sleep(DWORD n){
     timeMs+=n;
     if(n!=80){
@@ -56,6 +57,20 @@ void Sleep(DWORD n){
     }
     auto &a=shared::data;
     a.hudBeat=timeMs;
+    if(autoSession) {
+        ++steps;
+        if(steps<=820) assert(sent.empty() && !handles && a.hudPermit==0);
+        if(steps==820){a.guidance=sample(400,12);a.guideAt=timeMs;}
+        if(steps==858){assert(a.hudState==Sent);a.guidance=guidance::NoRoute;}
+        if(steps==860){assert(a.hudState==Cleared);a.guidance=guidance::Unavailable;}
+        if(steps==865){a.guidance=sample(50,4);a.guideAt=timeMs;}
+        if(steps==904){assert(a.hudState==Sent);a.hudPermit=2;}
+        automatic(a,steps<904,true,timeMs);
+        if(steps==905) assert(a.hudState==Cleared && !a.hudPermit);
+        if(steps==918) quitting=1;
+        assert(steps<=918);
+        return;
+    }
     if(++steps==1){assert(sent.empty());a.hudPermit=1;}
     if(steps==40){assert(a.hudState==Sent);a.hudPermit=0;}
     if(steps==42){assert(a.hudState==Cleared);quitting=1;}
@@ -144,5 +159,22 @@ int main(){
     reset();timeMs=100;shared::data={0,0,100,left,100};
     run(nullptr);
     assert(sent.size()==3 && !handles);check_arrow(sent.at(1),sent.at(0)[68],400);check_clear(sent.at(2));
+    reset();steps=0;quitting=0;autoSession=true;
+    shared::data={0,0,timeMs,guidance::Waiting,0};
+    run(nullptr);
+    assert(sent.size()==6 && !handles);
+    check_arrow(sent.at(1),sent.at(0)[68],400);check_clear(sent.at(2));
+    check_arrow(sent.at(4),sent.at(3)[68],50);check_clear(sent.at(5));
+    shared::Data a{0,Off,100,left,100};
+    automatic(a,false,true,100); assert(!a.hudPermit);
+    automatic(a,true,true,4100); assert(!a.hudPermit);
+    for(unsigned s:{Unavailable,ClearFailed,Stopped}) {
+        a.hudState=s; automatic(a,true,true,150); assert(!a.hudPermit);
+    }
+    a.hudState=Off; a.hudPermit=2;
+    automatic(a,true,true,150); assert(a.hudPermit==2);
+    a.hudPermit=0;automatic(a,true,true,150);assert(a.hudPermit==1);
+    automatic(a,true,false,150);assert(!a.hudPermit);
+    puts("PASS: auto HUD waits over 60s, two routes, disconnect, stop, stale, error and visibility");
     puts("PASS: IHU opt-in, 7 directions, latest distance, stop, expiry, wrap, busy, missing, timeout, clear retry, worker");
 }

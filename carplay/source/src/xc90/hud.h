@@ -11,6 +11,24 @@ inline bool mayWait(unsigned reading) {
     return reading==guidance::Waiting || reading==guidance::Incomplete ||
            reading==guidance::Expired || reading==guidance::NoRoute;
 }
+inline bool fault(unsigned state) {
+    return state==ClearFailed || state==Unavailable || state==Stopped;
+}
+// No timer starts until a supported, live turn arrives. Never replace a stop,
+// re-arm a failed output or carry an arrow across a lost session.
+template<class Area> inline void automatic(Area &a,bool selected,bool visible,unsigned now) {
+    if(!visible) {
+        unsigned active=1;
+        __atomic_compare_exchange_n(&a.hudPermit,&active,0u,false,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE);
+        return;
+    }
+    if(!selected || __atomic_load_n(&a.hudPermit,__ATOMIC_ACQUIRE)!=0 ||
+       fault(__atomic_load_n(&a.hudState,__ATOMIC_ACQUIRE))) return;
+    const unsigned reading=__atomic_load_n(&a.guidance,__ATOMIC_ACQUIRE);
+    if(!usable(reading) || now-__atomic_load_n(&a.guideAt,__ATOMIC_ACQUIRE)>=guidance::MaxAge) return;
+    unsigned idle=0;
+    __atomic_compare_exchange_n(&a.hudPermit,&idle,1u,false,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE);
+}
 // A permit is only issued from the visible app. It expires on lost focus, lost
 // updates, or teardown. IPC acknowledgement does not prove optical output.
 template<class Client> struct Driver {

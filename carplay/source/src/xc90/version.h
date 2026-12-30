@@ -1,3 +1,3 @@
 #pragma once
-#define XC90_VERSION "1.0.13-xc90.5"
-#define XC90_VERSION_W L"1.0.13-xc90.5"
+#define XC90_VERSION "1.0.13-xc90.6"
+#define XC90_VERSION_W L"1.0.13-xc90.6"

@@ -9,11 +9,23 @@ Item {
     property int placeHeight: 0
     property int banner: 0
     property int full: 0
-    property string version: "1.0.13-xc90.5"
+    property string version: "1.0.13-xc90.6"
     property int stripHeight: 48
     property int visibleSeconds: 0
     property int hudReading: 0
     property int hudOutput: 0
+    property int autoHud: 0
+    property int autoHudError: 0
+    property bool confirmAutoHud: false
+    property string autoHudWarning: autoHudError===1 ? "Nepavyko įrašyti. Auto HUD išjungtas." :
+        autoHudError===2 ? "Nepavyko įrašyti. Išjungta tik šį kartą." :
+        autoHudError===3 ? "Auto HUD išjungtas dėl ryšio klaidos." : ""
+    function toggleAutoHud() {
+        if(autoHud || autoHudError===2) root.probe(23)
+        else confirmAutoHud=true
+    }
+    onPlayingChanged: confirmAutoHud=false
+    onFullChanged: confirmAutoHud=false
     property int musicActive: 0
     property int locationState: 0
     property string forecastJson: ""
@@ -297,12 +309,29 @@ Item {
                 }
             }
             Text {
-                objectName: "explain"
+                id: explainStart; objectName: "explain"
                 x: 22; y: 120; width: parent.width-44; wrapMode: Text.WordWrap; font.pixelSize: 24; color: autoFailed ? warning : secondary
                 text: autoFailed===2 ? "It went off by itself: the app did not open the last two times it was started with the car. You can turn it on again." :
                           autoFailed ? "The setting could not be changed. Close the app, open it and try again." :
                           autoStart ? "On (experimental). SensusCarPlay gets ready about a minute after the car is started. After the next start, open the app once: only then does it stay on. If the app does not open, restart the car once more, or plug in a USB stick with a file named SensusCarPlay-off." :
                                       "Off. Experimental: turn it on to have CarPlay open by itself when you plug in the iPhone."
+            }
+            Rectangle {
+                id: hudOption; objectName: "autoHudSetting"
+                y: explainStart.y+explainStart.height+24; width: parent.width; height: 94
+                color: surface; radius: 24
+                Text { x: 26; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 28; color: "white"; text: "Auto HUD" }
+                Rectangle {
+                    anchors.right: parent.right; anchors.rightMargin: 24; y: 19; width: 98; height: 56; radius: 28
+                    color: autoHud ? "#30c85a" : "#525257"
+                    Rectangle { x: autoHud ? 46 : 4; y: 4; width: 48; height: 48; radius: 24; color: "white" }
+                }
+                MouseArea { anchors.fill: parent; onClicked: root.toggleAutoHud() }
+            }
+            Text {
+                x: 22; y: hudOption.y+108; width: parent.width-44; font.pixelSize: 22; wrapMode: Text.WordWrap
+                color: autoHudError ? warning : secondary
+                text: autoHudError ? autoHudWarning : "Automatiškai rodyti posūkius ant stiklo, kai „CarPlay“ perduoda maršrutą."
             }
             Text {
                 x: 22; anchors.bottom: parent.bottom; anchors.bottomMargin: 40; width: parent.width-44
@@ -414,6 +443,32 @@ Item {
                 onPositionChanged: { lastX=mouse.x; lastY=mouse.y; tell(mouse,3) }
                 onReleased: tell(mouse,0)
                 onCanceled: tell({x:lastX,y:lastY},0)
+            }
+        }
+        Rectangle {
+            visible: root.confirmAutoHud && root.big
+            objectName: "autoHudDialog"; anchors.fill: parent; z: 5; color: "#f00d141e"
+            MouseArea { anchors.fill: parent }
+            Rectangle {
+                width: 680; height: 494; anchors.centerIn: parent
+                scale: Math.min(1,(parent.width-24)/width,(parent.height-24)/height)
+                color: "#142635"; border.color: "#38637a"; radius: 30
+                Text { x: 32; y: 32; color: "#80e3ce"; font.pixelSize: 22; font.bold: true; text: "AUTO HUD   /   IHU 3.2" }
+                Text { x: 32; y: 78; color: "white"; font.pixelSize: 34; text: "Įjungti kiekvienai kelionei?" }
+                Text {
+                    x: 32; y: 146; width: 616; wrapMode: Text.WordWrap; font.pixelSize: 23; color: "#deebf3"; lineHeight: 1.14
+                    text: "Gavus posūkį iš „CarPlay“, projekcija įsijungs automatiškai. Pasirinkimą įsiminsime.\n\nBandyk tik stovėdamas su P, išjungęs „Volvo“ maršrutą. Gali užstrigti rodyklė ar prietaisų skydelis. Prieš važiuodamas išjunk bandymą ir patikrink skydelį."
+                }
+                Rectangle {
+                    x: 32; y: 384; width: 265; height: 78; radius: 18; color: "#294355"
+                    Text { anchors.centerIn: parent; font.pixelSize: 24; color: "white"; text: "Atšaukti" }
+                    MouseArea { anchors.fill: parent; onClicked: root.confirmAutoHud=false }
+                }
+                Rectangle {
+                    x: 315; y: 384; width: 333; height: 78; radius: 18; color: "#196050"
+                    Text { anchors.centerIn: parent; font.pixelSize: 24; color: "white"; text: "Įjungti ir įsiminti" }
+                    MouseArea { anchors.fill: parent; onClicked: { root.confirmAutoHud=false; root.probe(22) } }
+                }
             }
         }
         // A touch anywhere in the tile opens the whole screen, nothing else.

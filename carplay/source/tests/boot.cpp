@@ -1,6 +1,7 @@
 // src/boot.h against a pretended disk. With a manifest as an argument: that one, as the build makes it.
 #include <ihu/ihu.h>
 #include "../src/boot.h"
+#include "../src/xc90/hud_auto.h"
 #include "../src/service.h"
 #include <algorithm>
 static std::map<std::wstring,std::string> disk; static std::wstring name_[8]; static size_t place[8]; static bool locked,full_;
@@ -27,6 +28,18 @@ int wsprintfW(wchar_t *to,const wchar_t *f,...) { std::wstring s(f); for(size_t 
 static std::string wide(const char *s) { std::string o; for(;*s;s++) { o+=*s; o+='\0'; } return o; }
 int main(int c,char **v) {
     const wchar_t *base=L"\\q\\",*app=L"\\q\\app\\",*M=L"\\q\\app\\ManifestFile.ini",*S=L"\\q\\data\\autostart",*T=L"\\q\\data\\autostart-try";
+    const wchar_t *hud=L"\\q\\data\\hud-auto";
+    windshield::Preference setting,restored;
+    setting.load(base); assert(!setting.enabled);
+    assert(setting.save(base,true) && setting.enabled && !boot::wanted(base));
+    restored.load(base); assert(restored.enabled);
+    assert(restored.save(base,false));setting.load(base);assert(!setting.enabled);
+    for(const char *bad:{"","111","0000","11111","junk"}) {
+        disk[hud]=bad; setting.load(base); assert(!setting.enabled);
+    }
+    full_=true; assert(!setting.save(base,true) && !setting.enabled); full_=false;
+    locked=true; assert(!setting.save(base,true) && !setting.enabled); locked=false;
+    assert(!windshield::Preference::read(base));
     std::string asleep="\xff\xfe"+wide("[Common]\nPackageID = 0x000000E9\n;erviceProcessName1 = \"SensusCarPlayReceiver.exe\"\n\n[Framework]\n");
     if(c>1) { FILE *f=fopen(v[1],"rb"); assert(f); char b[32768]; asleep.assign(b,fread(b,1,sizeof b,f)); fclose(f); assert(asleep.size()<32768); }
     std::string awake=asleep; const size_t at=asleep.find(wide(";erviceProcessName1")); assert(at!=asleep.npos && asleep.find(wide("[Common]"))<at && asleep.find(wide("[ApplicationName"))>at); awake[at]='S';

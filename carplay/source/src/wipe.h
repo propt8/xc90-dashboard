@@ -20,6 +20,9 @@ static unsigned run(const wchar_t *base) {
         const wchar_t *stay=L"autostart"; i=0;
         while(stay[i] && entry.cFileName[i]==stay[i]) ++i;
         if(!stay[i]) continue;
+        stay=L"hud-auto"; i=0;
+        while(stay[i] && entry.cFileName[i]==stay[i]) ++i;
+        if(!stay[i] && !entry.cFileName[i]) continue;
         stay=L"music-old"; i=0;
         while(stay[i] && entry.cFileName[i]==stay[i]) ++i;
         if(!stay[i]) continue;

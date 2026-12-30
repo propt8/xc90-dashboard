@@ -98,6 +98,17 @@ Item {
             scale: Math.min(parent.width/width,parent.height/height)
             Text { x: 38; y: 32; text: "XC90   /   T8"; font.pixelSize: 22; font.bold: true; color: "#79dfde" }
             Text { x: 38; y: 69; text: "Kelionės duomenys"; font.pixelSize: 39; color: "white" }
+            Rectangle {
+                objectName: "autoHudTrip"; x: 468; y: 36; width: 242; height: 74; radius: 22
+                color: host.autoHud ? "#133c38" : "#162939"
+                Text { x: 20; anchors.verticalCenter: parent.verticalCenter; text: "Auto HUD"; color: "white"; font.pixelSize: 23 }
+                Rectangle {
+                    x: 150; y: 15; width: 76; height: 44; radius: 22
+                    color: host.autoHud ? "#32bb86" : "#526273"
+                    Rectangle { x: host.autoHud ? 36 : 4; y: 4; width: 36; height: 36; radius: 18; color: "white" }
+                }
+                MouseArea { anchors.fill: parent; onClicked: host.toggleAutoHud() }
+            }
             Repeater {
                 model: 3
                 delegate: Item {
@@ -124,7 +135,8 @@ Item {
             Rectangle {
                 x: 38; y: 482; width: 672; height: 182; radius: 21
                 color: "#101f2d"; border.color: "#264250"
-                Text { x: 24; y: 17; objectName: "hudStatus"; text: ["HUD   /   Projekcija išjungta","HUD   /   Laukiama posūkio iki 60 s","HUD   /   Ruošiama rodyklė",
+                Text { x: 24; y: 17; objectName: "hudStatus"; text: host.autoHud && (host.hudOutput===0 || host.hudOutput===4 || host.hudOutput===8) ?
+                    "Auto HUD   /   Laukiama posūkio" : ["HUD   /   Projekcija išjungta","HUD   /   Laukiama posūkio iki 60 s","HUD   /   Ruošiama rodyklė",
                     "HUD   /   Komanda išsiųsta","HUD   /   Išvalymo komanda išsiųsta","HUD   /   Nėra atsako",
                     "HUD   /   Nepavyko išvalyti!","HUD   /   Nepasiekiamas","HUD   /   Laukimo laikas baigėsi"][host.hudOutput] || "HUD"; color: "#79dfde"; font.pixelSize: 20; font.bold: true }
             }
@@ -153,16 +165,16 @@ Item {
             }
             Rectangle {
                 objectName: "hudSwitch"; x: 56; y: 580; width: 636; height: 68; radius: 15
-                enabled: panel.hudOn || panel.hudReady
-                color: panel.hudOn ? "#552d35" : enabled ? "#196050" : "#1d3140"
+                enabled: !!host.autoHud || panel.hudOn || panel.hudReady
+                color: panel.hudOn || host.autoHud ? "#552d35" : enabled ? "#196050" : "#1d3140"
                 Text {
                     anchors.centerIn: parent; font.pixelSize: 23; font.bold: true
                     color: parent.enabled ? "white" : "#8fa6b6"
-                    text: host.hudOutput===6 ? "Kartoti išvalymą" : panel.hudOn ? "Išjungti HUD" : "Rodyti ant stiklo"
+                    text: host.hudOutput===6 ? "Kartoti išvalymą" : host.autoHud ? "Išjungti Auto HUD" : panel.hudOn ? "Išjungti HUD" : "Rodyti ant stiklo"
                 }
                 MouseArea {
                     anchors.fill: parent
-                    onClicked: if(panel.hudOn) host.probe(21); else panel.confirmHud=true
+                    onClicked: if(host.autoHud) host.probe(23); else if(panel.hudOn) host.probe(21); else panel.confirmHud=true
                 }
             }
             Rectangle { x: 38; y: 676; width: 672; height: 1; color: "#2b3846" }
@@ -170,7 +182,7 @@ Item {
                 objectName: "syncText"; x: 38; y: 702; font.pixelSize: 21; color: "#d2dbe2"
                 text: "Žurnalas    "+panel.syncLabel+"   "+host.tripCount+"/12"
             }
-            Text { x: 38; y: 748; font.pixelSize: 17; color: "#90a8bc"; text: "SensusCarPlay   /   "+host.version }
+            Text { x: 38; y: 748; font.pixelSize: 17; color: host.autoHudError ? "#ffb340" : "#90a8bc"; text: host.autoHudError ? host.autoHudWarning : "SensusCarPlay   /   "+host.version }
             Rectangle {
                 objectName: "hudDialog"; visible: panel.confirmHud; anchors.fill: parent; color: "#ef0d141e"
                 MouseArea { anchors.fill: parent }
