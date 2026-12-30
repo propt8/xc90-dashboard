@@ -31,7 +31,7 @@ struct RouteData {
         if(wanted && line!=None) sock::close(line);
         line=None; n=pn=0; wanted=false; cipher.on=false;
     }
-    void stop() { close(); navigation.fail(); }
+    void stop() { close(); navigation.fail(guidance::Link::StreamLost); }
     void prepare(const u8 *shared,const char *seed) {
         char salt[48]="DataStream-Salt";
         memcpy(salt+15,seed,plist::length(seed)+1);
@@ -57,11 +57,14 @@ struct RouteData {
 static RouteData routeData;
 static void routeEnd() {
     routeData.close(); navigation.close(); routeOffered=false;
+    if(shared::area) __atomic_store_n(&shared::area->routeRetry,0u,__ATOMIC_RELEASE);
     if(shared::area) __atomic_store_n(&shared::area->hudPermit,0u,__ATOMIC_RELEASE);
     if(shared::area) __atomic_store_n(&shared::area->guidance,0u,__ATOMIC_RELEASE);
 }
 static void routeTick(unsigned now) {
-    if(routeOffered && status->now && events.line!=None && events.c.on && navigation.phase==guidance::Link::Off)
+    const bool retry=__atomic_exchange_n(&shared::area->routeRetry,0u,__ATOMIC_ACQ_REL)!=0;
+    if(routeOffered && status->now && events.line!=None && events.c.on &&
+       (navigation.phase==guidance::Link::Off || (retry && navigation.retryable())))
         navigation.start(now,sendNavigation);
     const unsigned sample=navigation.sample(now);
     __atomic_store_n(&shared::area->guideAt,navigation.route.at,__ATOMIC_RELEASE);

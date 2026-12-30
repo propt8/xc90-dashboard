@@ -10,6 +10,8 @@ Item {
     property bool confirmHud: false
     property bool hudReady: host.hudOutput!==7 && (guide.stateCode===2 || guide.stateCode===3 || guide.stateCode===5 ||
                                                   guide.stateCode===8 || (guide.stateCode===6 && guide.verb!==""))
+    property bool retryLink: !hudOn && host.hudOutput!==7 && guide.stateCode===7 &&
+                             (guide.problem===1 || guide.problem===2)
     property bool hudOn: (host.hudOutput>=1 && host.hudOutput<=3) || host.hudOutput===6
     onExpandedChanged: if(!expanded) confirmHud=false
     property int videoY: mode===1 ? stripHeight : 0
@@ -145,7 +147,7 @@ Item {
                 x: 38; y: 482; width: 672; height: 182; radius: 21
                 color: "#101f2d"; border.color: "#264250"
                 Text { x: 24; y: 17; objectName: "hudStatus"; text: host.autoHud && (host.hudOutput===0 || host.hudOutput===4 || host.hudOutput===8) ?
-                    "Auto HUD   /   Laukiama posūkio" : ["HUD   /   Projekcija išjungta","HUD   /   Laukiama posūkio iki 60 s","HUD   /   Ruošiama rodyklė",
+                    (guide.stateCode===7 ? "Auto HUD   /   Ryšio klaida" : "Auto HUD   /   Laukiama posūkio") : ["HUD   /   Projekcija išjungta","HUD   /   Laukiama posūkio iki 60 s","HUD   /   Ruošiama rodyklė",
                     "HUD   /   Komanda išsiųsta","HUD   /   Išvalymo komanda išsiųsta","HUD   /   Nėra atsako",
                     "HUD   /   Nepavyko išvalyti!","HUD   /   Nepasiekiamas","HUD   /   Laukimo laikas baigėsi"][host.hudOutput] || "HUD"; color: "#79dfde"; font.pixelSize: 20; font.bold: true }
             }
@@ -153,12 +155,16 @@ Item {
                 id: guide; objectName: "hudReading"; x: 62; y: 532; width: 540; font.pixelSize: 27
                 property int sample: host.hudReading
                 property int stateCode: sample & 15
+                property int problem: sample >> 8
+                property string issue: ["Ryšio klaida","H01 · Telefonas neatsakė","H02 · Ryšys nesuderintas",
+                    "H03 · Sąranka nebaigta","H04 · Netinkamas pranešimas","H05 · Ryšys atmestas",
+                    "H06 · Nepavyko išsiųsti","H07 · Duomenų srautas nutrūko","H08 · Klaidingi posūkio duomenys"][problem] || "Ryšio klaida"
                 property int glyph: (sample >> 4) & 15
                 property string verb: ["Tiesiai","","Šiek tiek dešinėn","","Į dešinę","","Staigiai dešinėn","","","","Staigiai kairėn","","Į kairę","","Šiek tiek kairėn",""][glyph]
                 color: stateCode===6 ? "#78efad" : "#b1bfcc"
                 text: (stateCode===6 && verb ? verb+"   ·   "+(sample >> 8)+" m" :
                     (["Nėra iAP2 kanalo","Jungiamasi…","Laukiama maršruto","Trūksta posūkio duomenų",
-                      "Nepalaikomas manevras","Duomenys paseno","—","Nėra ryšio","Maršrutas baigtas"][stateCode] || "—"))
+                      "Nepalaikomas manevras","Duomenys paseno","—",issue,"Maršrutas baigtas"][stateCode] || "—"))
             }
             Item {
                 objectName: "hudArrow"; x: 617; y: 512; width: 56; height: 56
@@ -174,16 +180,16 @@ Item {
             }
             Rectangle {
                 objectName: "hudSwitch"; x: 56; y: 580; width: 636; height: 68; radius: 15
-                enabled: !!host.autoHud || panel.hudOn || panel.hudReady
-                color: panel.hudOn || host.autoHud ? "#552d35" : enabled ? "#196050" : "#1d3140"
+                enabled: panel.retryLink || !!host.autoHud || panel.hudOn || panel.hudReady
+                color: !panel.retryLink && (panel.hudOn || host.autoHud) ? "#552d35" : enabled ? "#196050" : "#1d3140"
                 Text {
                     anchors.centerIn: parent; font.pixelSize: 23; font.bold: true
                     color: parent.enabled ? "white" : "#8fa6b6"
-                    text: host.hudOutput===6 ? "Kartoti išvalymą" : host.autoHud ? "Išjungti Auto HUD" : panel.hudOn ? "Išjungti HUD" : "Rodyti ant stiklo"
+                    text: panel.retryLink ? "Bandyti prisijungti dar kartą" : host.hudOutput===6 ? "Kartoti išvalymą" : host.autoHud ? "Išjungti Auto HUD" : panel.hudOn ? "Išjungti HUD" : "Rodyti ant stiklo"
                 }
                 MouseArea {
                     anchors.fill: parent
-                    onClicked: if(host.autoHud) host.probe(23); else if(panel.hudOn) host.probe(21); else panel.confirmHud=true
+                    onClicked: if(panel.retryLink) host.probe(24); else if(host.autoHud) host.probe(23); else if(panel.hudOn) host.probe(21); else panel.confirmHud=true
                 }
             }
             Rectangle { x: 38; y: 676; width: 672; height: 1; color: "#2b3846" }

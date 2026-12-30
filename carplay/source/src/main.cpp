@@ -344,6 +344,11 @@ public:
       changeAutoHud(what==22);
       return;
     }
+    if(what==24) {
+      if(shared::area && watching.get() && xc90::display.mode()==xc90::Display::Details)
+          __atomic_store_n(&shared::area->routeRetry,1u,__ATOMIC_RELEASE);
+      return;
+    }
     if(what==20 || what==21) {
       if(!shared::area) return;
       auto &a=*shared::area;

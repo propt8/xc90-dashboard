@@ -1,7 +1,7 @@
 # XC90 CarPlay
 
-## 1.0.13-xc90.8 • Trip time, GPS distance and cluster map expiry
+## 1.0.13-xc90.9 • HUD connection retries and status codes
 
-Update XC90 CarPlay in place. The strip shows fuel range, elapsed time and estimated GPS distance since CarPlay connected. The cluster overlay expires after 3 seconds without map frames or 8 seconds of static video. Stop the other receiver before connecting. IHU 3.2 only. The receiver requests a denser cluster map and the weather view retries GPS and forecasts independently of log retries. The head unit needs internet access and a GPS fix in Lithuania. This personal build automatically sends fuel and trip readings to a public webhook.cool inbox. The nearest place code goes to api.meteo.lt. Windshield output is experimental and may freeze the cluster. Only test it while parked in P with factory guidance stopped.
+Update XC90 CarPlay in place. If the phone is slow to open the guidance channel, initial requests are retried. H01 and H02 allow a manual retry. Reconnecting does not grant projection permission. The strip shows fuel range, elapsed time and estimated GPS distance since CarPlay connected. The cluster overlay expires after 3 seconds without map frames or 8 seconds of static video. Stop the other receiver before connecting. IHU 3.2 only. The receiver requests a denser cluster map and the weather view retries GPS and forecasts independently of log retries. The head unit needs internet access and a GPS fix in Lithuania. This personal build automatically sends fuel and trip readings to a public webhook.cool inbox. The nearest place code goes to api.meteo.lt. Windshield output is experimental and may freeze the cluster. Only test it while parked in P with factory guidance stopped.
 
 Source code: https://github.com/propt8/xc90-dashboard/tree/main/carplay/source

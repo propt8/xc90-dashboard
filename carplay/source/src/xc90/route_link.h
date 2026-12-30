@@ -8,6 +8,10 @@ struct Link {
     Write write=nullptr;
     Route route;
     enum Phase { Off, Detect, Sync, Open, Ready, Failed } phase=Off;
+    // Only unanswered discovery and sync are safe to restart in this session.
+    enum Error : U { None=0, Silent, NoSync, SetupTimeout, BadPacket, Refused, SendError, StreamLost, BadRoute } error=None;
+    U lastTry=0,tries=0;
+    bool peerSync=false,oursAcked=false;
     bool identified=false,accepted=false,certSent=false,proofSent=false;
     Byte incoming[8192],control[8192],packet[2080],body[2080];
     Byte sent=0,seen=0;
@@ -19,21 +23,41 @@ struct Link {
     }
     static void put(Byte *p,U v) { p[0]=Byte(v>>8); p[1]=Byte(v); }
     void close() {
+        error=None; peerSync=oursAcked=false; tries=0;
         phase=Off; have=used=sent=seen=0; limit=2048;
         identified=accepted=certSent=proofSent=false;
         route.reset(Waiting);
     }
-    void fail() { phase=Failed; route.discard(); }
+    void fail(Error why=BadPacket) {
+        if(phase==Failed) return;
+        error=why; phase=Failed; route.discard();
+    }
+    bool retryable() const { return phase==Failed && (error==Silent || error==NoSync); }
+    void attempt(U now) {
+        lastTry=now; ++tries;
+        if(phase==Detect) {
+            static const Byte detect[]={255,85,2,0,238,16};
+            if(!write(detect,sizeof detect)) fail(SendError);
+        } else if(phase==Sync) {
+            static const Byte syn[]={1,4,0x10,0,5,220,0,100,5,2,10,0,2};
+            send(128,0,syn,sizeof syn);
+        }
+    }
     void start(U now,Write sink) {
         close(); started=now; write=sink; phase=Detect;
-        static const Byte detect[]={255,85,2,0,238,16};
-        if(!write(detect,sizeof detect)) fail();
+        attempt(now);
     }
     U sample(U now) {
         if(phase==Off) return Unavailable;
-        if(phase==Ready) return route.sample(now);
-        if(phase!=Failed && now-started>12000) fail();
-        return phase==Failed ? Invalid : Negotiating;
+        if(phase==Ready) {
+            const U value=route.sample(now);
+            return value==Invalid ? Invalid|(BadRoute<<8) : value;
+        }
+        if(phase!=Failed && now-started>=12000)
+            fail(phase==Detect ? Silent : phase==Sync ? NoSync : SetupTimeout);
+        if((phase==Detect || phase==Sync) && tries<6 && !have &&
+           now-lastTry>=(phase==Detect?1000u:500u)) attempt(now);
+        return phase==Failed ? Invalid|(error<<8) : Negotiating;
     }
     void send(U flags,U session,const Byte *p=nullptr,U size=0) {
         if(phase==Failed) return;
@@ -43,7 +67,7 @@ struct Link {
         packet[5]=sent; packet[6]=seen; packet[7]=Byte(session);
         packet[8]=Byte(checksum(packet,8));
         if(size) { memcpy(packet+9,p,size); packet[len-1]=Byte(checksum(p,size)); }
-        if(!write(packet,len)) fail();
+        if(!write(packet,len)) fail(SendError);
     }
     void message(U id) { body[0]=body[1]=64; put(body+4,id); n=6; }
     void field(U id,const void *p,U size) {
@@ -73,13 +97,13 @@ struct Link {
         const U id=word(p+4);
         if(phase==Ready) {
             if(id==0x5201 || id==0x5202) route.update(id,p+6,size-6,GetTickCount());
-            else if(id==0xaa04 || id==0x1d03 || id==0x1d00) fail();
+            else if(id==0xaa04 || id==0x1d03 || id==0x1d00) fail(Refused);
             return;
         }
         // Use the car's existing platform provider for the standard accessory exchange.
         if(id==0x1d00 && !identified) identify();
         else if(id==0x1d02) identified=true;
-        else if(id==0x1d03 || id==0xaa04) return fail();
+        else if(id==0x1d03 || id==0xaa04) return fail(Refused);
         else if(id==0xaa00 && !certSent) {
             const Byte *cert=nullptr;
             const U len=pairing::certificate(cert);
@@ -103,16 +127,17 @@ struct Link {
         if(phase==Off || phase==Failed) return;
         if(!data || !length || length>sizeof incoming-have) return fail();
         memcpy(incoming+have,data,length); have+=length;
+        static const Byte detect[]={255,85,2,0,238,16};
         if(phase==Detect) {
-            static const Byte detect[]={255,85,2,0,238,16};
             if(have<sizeof detect) return;
             if(memcmp(incoming,detect,sizeof detect)) return fail();
             have-=sizeof detect; memmove(incoming,incoming+sizeof detect,have);
-            phase=Sync;
-            static const Byte syn[]={1,4,0x10,0,5,220,0,100,5,2,10,0,2};
-            send(128,0,syn,sizeof syn);
+            phase=Sync; tries=0; started=GetTickCount(); attempt(started);
         }
         U at=0;
+        // A delayed response to a previous probe can precede the sync frame.
+        while(phase==Sync && have-at>=sizeof detect && !memcmp(incoming+at,detect,sizeof detect))
+            at+=sizeof detect;
         while(have-at>=9 && phase!=Failed) {
             const Byte *p=incoming+at;
             U len=word(p+2);
@@ -121,9 +146,19 @@ struct Link {
             at+=len;
             if((p[4]&16) || (len>9 && checksum(p+9,len-9))) return fail();
             if(phase==Sync) {
-                if((p[4]&192)!=192 || len<20 || p[6]!=sent || p[9]!=1 || word(p+11)<522) return fail();
-                seen=p[5]; limit=word(p+11)-10; if(limit>2048) limit=2048;
-                phase=Open; send(64,0); continue;
+                // The peer can acknowledge our SYN separately from its own.
+                if(p[7] || !(p[4]&192) || (p[4]&63)) return fail();
+                if(p[4]&64) {
+                    if(p[6]!=sent) return fail();
+                    oursAcked=true;
+                }
+                if(p[4]&128) {
+                    if(len<20 || p[9]!=1 || word(p+11)<522) return fail();
+                    seen=p[5]; limit=word(p+11)-10; if(limit>2048) limit=2048;
+                    peerSync=true; send(64,0);
+                } else if(len!=9) return fail();
+                if(phase==Sync && peerSync && oursAcked) { phase=Open; started=GetTickCount(); }
+                continue;
             }
             if(len==9) continue;
             if(p[5]==seen) { send(64,0); continue; }

@@ -154,6 +154,17 @@ assert '340' in item('rangeText').property('text')
 assert '32' in item('rawText').property('text')
 assert '1/12' in item('syncText').property('text')
 assert 'Nėra iAP2' in item('hudReading').property('text')
+for reason in range(1,9):
+    update(hudReading=7+(reason<<8))
+    assert item('hudReading').property('text').startswith('H0'+str(reason))
+    assert not item('hudArrow').isVisible()
+    assert item('hudSwitch').isEnabled()==(reason in (1,2))
+    if reason==1:
+        click(334,710)
+        assert calls.pop()==24 and not item('hudDialog').isVisible()
+        snap('hud-timeout60.png')
+    assert item('hudReading').property('paintedWidth')<=item('hudReading').width()
+update(hudReading=0)
 assert not root.property('autoHud')
 click(586,173)
 assert item('autoHudDialog').isVisible() and calls==[11]

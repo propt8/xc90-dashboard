@@ -123,18 +123,28 @@
     {
       "id": "0x000000CA",
       "name": "XC90 CarPlay",
-      "version": "1.0.13-xc90.8",
-      "versionCode": 59,
-      "summary": "Juostoje likęs nuotolis, kelionės laikas ir GPS atstumas. Užstrigusio žemėlapio pašalinimas. HUD bandyti tik stovint su P, gali užstrigti skydelis. Rodmenys siunčiami į viešą webhook.cool.",
+      "version": "1.0.13-xc90.9",
+      "versionCode": 60,
+      "summary": "HUD ryšio pakartojimas ir klaidų kodai H01–H08. Bandyti tik stovint su P, gali užstrigti skydelis. Rodmenys siunčiami į viešą webhook.cool.",
       "author": "propt8",
-      "url": "packages/0x000000CA-1.0.13-xc90.8.zip",
-      "size": 565707,
-      "sha256": "28ea8242b943630909e942724783e131ab95210770bdc7ad137a1bc1f93ee099",
+      "url": "packages/0x000000CA-1.0.13-xc90.9.zip",
+      "size": 566165,
+      "sha256": "3faae623b16c81f9ec6ce37052d699a611f9bafc63a25fa1207a147b68cbbc71",
       "ihu": [
         "3.2"
       ],
       "icon": "images/0x000000CA.png",
       "versions": [
+        {
+          "version": "1.0.13-xc90.8",
+          "versionCode": 59,
+          "url": "packages/0x000000CA-1.0.13-xc90.8.zip",
+          "size": 565707,
+          "sha256": "28ea8242b943630909e942724783e131ab95210770bdc7ad137a1bc1f93ee099",
+          "ihu": [
+            "3.2"
+          ]
+        },
         {
           "version": "1.0.13-xc90.7",
           "versionCode": 58,

@@ -9,7 +9,50 @@ static Bytes turn(Byte k,Byte i=1) { return {0,6,0,1,0,i,0,5,0,3,k}; }
 static Bytes active(Byte i=1) {
     return {0,5,0,1,1,0,6,0,13,0,i,0,8,0,10,0,0,1,144};
 }
+static U clockMs=0xfffff000u;
+static U GetTickCount(){ return clockMs; }
+namespace pairing {
+static U certificate(const Byte *&){ assert(false); return 0; }
+static U sign(const Byte *,Byte *,U){ assert(false); return 0; }
+}
+#include "../src/xc90/route_link.h"
+static std::vector<Bytes> attempts;
+static bool sendPacket(const Byte *p,U n) { attempts.emplace_back(p,p+n); return true; }
+static void checkRecovery() {
+    Link link{};
+    link.start(clockMs,sendPacket);
+    assert(attempts.size()==1);
+    for(U i=1;i<=12;++i) {
+        clockMs+=1000;
+        const U sample=link.sample(clockMs);
+        assert((sample&15)==(i<12 ? Negotiating : Invalid));
+        assert(attempts.size()==(i<6 ? i+1 : 6));
+    }
+    assert(link.retryable() && link.sample(clockMs)==(Invalid|(1u<<8)));
+    link.start(clockMs,sendPacket);
+    Bytes marker=attempts.front();
+    link.receive(marker.data(),marker.size());
+    assert(link.phase==Link::Sync);
+    const auto syn=attempts.back();
+    clockMs+=500; link.sample(clockMs);
+    assert(attempts.size()==9 && attempts.back()==syn);
+    link.receive(marker.data(),marker.size());
+    assert(link.phase==Link::Sync);
+    clockMs+=12000;
+    assert(link.sample(clockMs)==(Invalid|(2u<<8)) && link.retryable());
+    link.start(clockMs,sendPacket);
+    marker[0]=0;
+    link.receive(marker.data(),marker.size());
+    assert(!link.retryable() && (link.sample(clockMs)&15)==Invalid);
+    const auto count=attempts.size();
+    clockMs+=30000;
+    link.sample(clockMs);
+    assert(attempts.size()==count);
+    link.close();
+    assert(!link.retryable() && link.sample(clockMs)==Unavailable);
+}
 int main() {
+    checkRecovery();
     Route r;
     auto update=[&](Bytes data,U t=1){ r.update(0x5201,data.data(),data.size(),t); };
     auto maneuver=[&](Bytes data){ r.update(0x5202,data.data(),data.size(),1); };

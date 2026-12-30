@@ -160,6 +160,18 @@ try:
     said = [e.message() for _ in range(2)]; assert all(x[0] == 'POST /command RTSP/1.0' for x in said)
     said = [plistlib.loads(x[2]) for x in said]; assert [x['type'] for x in said] == ['showUI', 'forceKeyFrame'] and said[0]['params'] == {'uuid': d[111]['uuid'], 'url': 'maps:/car/instrumentcluster?showCompass=no&showETA=yes&showSpeedLimit=user'} and d[111]['initialURL'] == said[0]['params']['url']
     e.send(b'RTSP/1.0 200 OK\r\nCSeq: 1\r\nContent-Length: 0\r\n\r\nRTSP/1.0 200 OK\r\nCSeq: 2\r\n\r\n')
+    # Delayed HUD negotiation may overlap the 5-second cluster request.
+    # Verify both commands and keep them separate from the audio/HID checks.
+    map_request=said
+    event_message=e.message
+    def read_event():
+        msg=event_message()
+        if msg[0]=='POST /command RTSP/1.0' and plistlib.loads(msg[2])==map_request[0]:
+            keyframe=event_message()
+            assert keyframe[0]==msg[0] and plistlib.loads(keyframe[2])==map_request[1]
+            msg=event_message()
+        return msg
+    e.message=read_event
     if hud:
         from route_phone import setup_route
         setup_route(l,e,Line,z,hkdf)

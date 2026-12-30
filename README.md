@@ -1,10 +1,10 @@
 # XC90 Dashboard • T8
 
-## „XC90 CarPlay“ · 1.0.13-xc90.8 · IHU 3.2
+## „XC90 CarPlay“ · 1.0.13-xc90.9 · IHU 3.2
 
 **Eksperimentinis HUD bandymas ant priekinio stiklo, tik stovint ir tik su IHU 3.2.** Ši versija išbandyta kompiuteryje. Pasirinkta [bendruomenės sąsaja](https://github.com/elliotnash/sensus-hud-research) gali palikti seną rodyklę arba sutrikdyti prietaisų skydelio darbą. Programėlė pati netikrina pavaros ir ar įjungta gamyklinė navigacija.
 
-**Diegimas.** Automobiliui stovint atverk **Homebrew → Repositories → propt8/xc90-dashboard → main** ir atnaujink sąrašą. Skiltyje **Apps** į paiešką įrašyk **XC90 CarPlay**. Jei įdiegta .7 versija, rinkis **Update**. Pirmą kartą rinkis diegimo rodyklę. Atskiras ID yra `0x000000CA`. „XC90 Dashboard“ lieka atskira programėlė.
+**Diegimas.** Automobiliui stovint atverk **Homebrew → Repositories → propt8/xc90-dashboard → main** ir atnaujink sąrašą. Skiltyje **Apps** į paiešką įrašyk **XC90 CarPlay**. Jei įdiegta .7 arba .8 versija, rinkis **Update**. Pirmą kartą rinkis diegimo rodyklę. Atskiras ID yra `0x000000CA`. „XC90 Dashboard“ lieka atskira programėlė.
 
 Ankstesnė [versija .6](https://github.com/propt8/xc90-dashboard/tree/v1.0.13-xc90.6) turėjo tą patį ID kaip „SensusCarPlay“. Nauja programėlė jos nepakeičia ir neatkuria originalo. Prieš jungdamas telefoną, senoje programėlėje išjunk „Start with the car“ ir sustabdyk seną imtuvą. Vienu metu paleisk tik vieną imtuvą. Nustatymai, įskaitant „Auto HUD“, atskiri.
 
@@ -13,6 +13,12 @@ Ankstesnė [versija .6](https://github.com/propt8/xc90-dashboard/tree/v1.0.13-xc
 **Prietaisų skydelis.** Programėlė pašalina savo žemėlapį nutrūkus jo ryšiui, 3 s negavusi vaizdo kadrų arba 8 s nepastebėjusi vaizdo pokyčio. Stovint gali dingti ir nejudantis žemėlapis. Vaizdui pasikeitus jis vėl rodomas. Jei telefonas siunčia judantį vaizdą su sena nuoroda arba užstrigo pats ekranas, programėlė to gali neatpažinti. Skydelio žemėlapis veikia atskirai nuo „Auto HUD“.
 
 **Žemėlapis ir orai.** Telefonui prašoma didesnė 768 × 576 raiška. Visas kadras sumažinamas iki 640 × 480. Posūkio juostos dydis priklauso ir nuo telefono. Orų skiltyje rodoma artimiausios vietovės LHMT prognozė. Reikia automobilio interneto ir GPS duomenų. Žurnalo siuntimo pertraukose dabar gali būti gaunami orai. Jei nepavyksta, „Orai“ rodo priežastį.
+
+### HUD ryšys su telefonu
+
+Jei telefonas vėluoja atsakyti, programėlė pakartoja pradines užklausas iki penkių kartų. Kai matai **H01** (telefonas neatsakė) arba **H02** (ryšys nesuderintas), pasirink **Bandyti prisijungti dar kartą**. Mygtukas pakartoja tik ryšio užklausą. Kad atsirastų rodyklė, reikia įjungto „Auto HUD“ arba vienkartinio bandymo ir naujų posūkio duomenų. Užrašas **Laukiama maršruto** reiškia, kad ryšys jau užmegztas.
+
+Kiti pranešimai padeda nustatyti, kur sustojo ryšys. **H03** reiškia, kad baigėsi sąrankos laikas, **H04** žymi netinkamą pranešimą, **H05** – atmestą ryšį, **H06** – siuntimo klaidą, **H07** – nutrūkusį srautą, **H08** – klaidingus posūkio duomenis. Matomas žemėlapis prietaisų skydelyje negarantuoja, kad telefonas perduoda ir HUD reikalingus duomenis.
 
 ### Auto HUD
 

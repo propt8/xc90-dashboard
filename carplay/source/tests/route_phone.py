@@ -9,6 +9,8 @@ def setup_route(line,events,stream,key,derive):
         return x["params"]["data"]
     marker=bytes.fromhex("ff 55 02 00 ee 10")
     assert read()==marker
+    # The phone is busy while the main screen starts. Ignore the first request.
+    assert read()==marker
     def push(b):
         line.ask("POST","/command",dict(type="iAPSendMessage",params=dict(data=b)))
     def wrap(b):return b+bytes([-sum(b)&255])
@@ -24,7 +26,10 @@ def setup_route(line,events,stream,key,derive):
     push(marker[:2]); push(marker[2:])
     syn=read()
     assert syn[4]==128 and sum(syn[:9])%256==0
-    push(packet(1,syn[9:-1],192,0)); ack()
+    assert read()==syn
+    push(marker) # late duplicate detection response
+    push(packet(1,syn[9:-1],128,0)); ack()
+    push(wrap(struct.pack(">HHBBBB",0xff5a,9,64,1,0,0)))
     push(message(2,0x1d00)); ack()
     assert b"HUD" in response(0x1d01)
     push(message(3,0x1d02)); ack()
