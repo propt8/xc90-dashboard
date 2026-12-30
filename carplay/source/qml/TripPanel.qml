@@ -19,7 +19,15 @@ Item {
     property int videoH: mode===0 ? Math.round(height*484/856) : height-videoY-(mode===2?24:0)
     property string syncLabel: host.tripSync===3 ? "Išsiųsta" : host.tripSync===4 ? "Neišsiųsta" :
                                host.tripSync===5 ? "Kartojama" : host.tripSync===0 ? "Laukiama" : "Siunčiama"
-    property var values: [host.fuelTenths, host.useTenths, host.regenTenths]
+    // Tenths are a hypothesis for this XC90's APS unit 0 only. Keep the
+    // estimate separate from confirmed values and reject startup zeroes.
+    function apsEstimate(n) { return host.apsUnit===0 && n>0 && n<=999 ? n : -1 }
+    property int meanFuel: apsEstimate(host.apsMean)
+    property int recentFuel: apsEstimate(host.apsCurrent)
+    property int estimatedFuel: meanFuel>0 ? meanFuel : recentFuel
+    property bool estimating: host.fuelTenths<0 && estimatedFuel>0
+    property bool showRange: host.fuelTenths<0 && !estimating && host.tripRange>=0
+    property var values: [estimating ? estimatedFuel : host.fuelTenths, host.useTenths, host.regenTenths]
     property var tripIcons: ["fuel.png", "clock.png", "road.png"]
     property string elapsed: duration(host.tripSeconds)
     property string travelled: host.tripMetres<0 ? "—" : (host.tripMetres/1000).toFixed(1).replace(".",",")
@@ -31,11 +39,12 @@ Item {
     }
     property var units: ["l/100 km", "kWh/100 km", "kWh"]
     property var icons: ["fuel.png", "power.png", "regen.png"]
-    property var labels: ["Kuro sąnaudos", "Elektros sąnaudos", "Rekuperacija"]
+    property var labels: [estimating ? (meanFuel>0 ? "Vidutinės sąnaudos (APS)" : "Paskutinės sąnaudos (APS)") : "Kuro sąnaudos", "Elektros sąnaudos", "Rekuperacija"]
+    function decimal(n) { return Math.floor(n/10) + "," + n%10 }
     function number(i) {
         var n=values[i]
         if (n<0 || n>9999) return "—"
-        return (i===2 && n>0 ? "+" : "") + Math.floor(n/10) + "," + n%10
+        return (i===0 && estimating ? "≈" : i===2 && n>0 ? "+" : "") + decimal(n)
     }
     function raw(n) { return n<0 ? "—" : ""+n }
     function select(next) {
@@ -127,7 +136,7 @@ Item {
                     Rectangle { width: parent.width; height: 1; color: "#2b3846" }
                     Image { width: 34; height: 34; source: panel.icons[index]; anchors.verticalCenter: parent.verticalCenter }
                     Text { x: 54; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 26; color: "white"; text: panel.labels[index] }
-                    Text { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 26; color: index===2 ? "#78efad" : "white"; text: panel.number(index)+"  "+panel.units[index] }
+                    Text { objectName: "detailValue"+index; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 26; color: index===2 ? "#78efad" : "white"; text: panel.number(index)+"  "+panel.units[index] }
                 }
             }
             Rectangle { x: 38; y: 348; width: 672; height: 1; color: "#2b3846" }
@@ -136,8 +145,11 @@ Item {
                 text: "Liko nuvažiuoti    "+(host.tripRange<0 ? "—" : host.tripRange+(host.rangeMiles ? " mi" : " km"))
             }
             Text {
-                x: 38; y: 409; font.pixelSize: 20; color: "#b1bfcc"
-                text: "Brūkšnys reiškia, kad patikimo rodmens nėra."
+                objectName: "fuelNote"; x: 38; y: 409; font.pixelSize: 20; color: "#b1bfcc"
+                text: panel.estimating ? "≈ Apytikslės APS sąnaudos" +
+                      (panel.meanFuel>0 && panel.recentFuel>0 ? "   ·   Paskutinės ≈"+panel.decimal(panel.recentFuel)+" l/100 km" : "") :
+                      host.fuelTenths>=0 ? "Brūkšnys reiškia, kad patikimo rodmens nėra." :
+                      host.apsUnit>0 ? "Neatpažintas APS sąnaudų vienetas." : "Laukiama kuro sąnaudų duomenų iš automobilio."
             }
             Text {
                 objectName: "rawText"; x: 38; y: 439; font.pixelSize: 19; color: "#b1bfcc"

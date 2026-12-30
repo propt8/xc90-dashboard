@@ -1,12 +1,14 @@
 # XC90 Dashboard • T8
 
-## „XC90 CarPlay“ · 1.0.13-xc90.10 · IHU 3.2
+## „XC90 CarPlay“ · 1.0.13-xc90.11 · IHU 3.2
 
 **Eksperimentinis HUD bandymas ant priekinio stiklo, tik stovint ir tik su IHU 3.2.** Ši versija išbandyta kompiuteryje. Pasirinkta [bendruomenės sąsaja](https://github.com/elliotnash/sensus-hud-research) gali palikti seną rodyklę arba sutrikdyti prietaisų skydelio darbą. Programėlė pati netikrina pavaros ir ar įjungta gamyklinė navigacija.
 
-**Diegimas.** Automobiliui stovint atverk **Homebrew → Repositories → propt8/xc90-dashboard → main** ir atnaujink sąrašą. Skiltyje **Apps** į paiešką įrašyk **XC90 CarPlay**. Jei įdiegta .7, .8 arba .9 versija, rinkis **Update**. Pirmą kartą rinkis diegimo rodyklę. Atskiras ID yra `0x000000CA`. „XC90 Dashboard“ lieka atskira programėlė.
+**Diegimas.** Automobiliui stovint atverk **Homebrew → Repositories → propt8/xc90-dashboard → main** ir atnaujink sąrašą. Skiltyje **Apps** į paiešką įrašyk **XC90 CarPlay**. Jei įdiegta .7–.10 versija, rinkis **Update**. Pirmą kartą rinkis diegimo rodyklę. Atskiras ID yra `0x000000CA`. „XC90 Dashboard“ lieka atskira programėlė.
 
 Ankstesnė [versija .6](https://github.com/propt8/xc90-dashboard/tree/v1.0.13-xc90.6) turėjo tą patį ID kaip „SensusCarPlay“. Nauja programėlė jos nepakeičia ir neatkuria originalo. Prieš jungdamas telefoną, senoje programėlėje išjunk „Start with the car“ ir sustabdyk seną imtuvą. Vienu metu paleisk tik vieną imtuvą. Nustatymai, įskaitant „Auto HUD“, atskiri.
+
+**Kuro sąnaudos.** Kortelėje „Sąnaudos“ matysi likusį nuotolį, kol automobilis perduos tinkamą APS rodmenį. Tada rodomas apytikslis vidurkis arba, jei jo nėra, paskutinis rodmuo. Bakstelėjus kortelę galima matyti abu. Ženklas **≈** žymi įvertį. Šiam XC90 darome prielaidą, kad vieneto kodas 0 ir reikšmės 1–999 atitinka l/100 km dešimtąsias dalis. Mastelis ir vidurkio laikotarpis nepatvirtinti. Pradžioje gaunami nuliai, todėl tikrų nulinių sąnaudų atskirti negalime.
 
 **Kelionės juostelė** rodo, kiek dar galima nuvažiuoti su likusiais degalais, kiek laiko praėjo nuo „CarPlay“ prisijungimo ir kiek kilometrų apytiksliai nuvažiuota pagal GPS. Tie patys rodmenys yra skiltyje **Kelionė**. Pakeitus ekraną skaičiavimas tęsiasi, prisijungus iš naujo prasideda kita kelionė. Jei GPS duomenų nėra 10 s, atstumo vietoje rodomas brūkšnys. Atkarpa be signalo praleidžiama.
 

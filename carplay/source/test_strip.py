@@ -47,6 +47,32 @@ def bounds():
     return (video.x(),video.y(),video.width(),video.height())
 assert bounds()==(0,0,748,484),bounds()
 assert item('cockpit').isVisible() and not item('tripStrip').isVisible()
+# Real inputs from the collector. No synthetic scaled properties here.
+def fuel(value, label, details):
+    assert item("metric0").property("text")==value
+    assert item("metricUnit0").property("text")==label
+    assert item("detailValue0").property("text")==details
+    assert item("metric0").width()+47 <= 249
+    assert item("metricUnit0").width() <= 249
+    assert item("fuelNote").width() <= 672
+update(apsCurrent=0, apsMean=0, apsUnit=0, tripRange=320)
+fuel("320","Liko, km","—  l/100 km")
+assert "Laukiama" in item("fuelNote").property("text")
+update(apsCurrent=165, apsMean=65)
+fuel("≈6,5","Vid. l/100 km","≈6,5  l/100 km")
+assert "16,5" in item("fuelNote").property("text")
+update(apsCurrent=26)
+assert "2,6" in item("fuelNote").property("text")
+update(apsMean=-1)
+fuel("≈2,6","Pask. l/100 km","≈2,6  l/100 km")
+update(apsCurrent=999, apsMean=65535)
+fuel("≈99,9","Pask. l/100 km","≈99,9  l/100 km")
+update(apsCurrent=2147483647)
+fuel("320","Liko, km","—  l/100 km")
+update(apsUnit=1,apsCurrent=165,apsMean=65,rangeMiles=1)
+fuel("320","Liko, mi","—  l/100 km")
+update(apsCurrent=-1,apsMean=-1,apsUnit=-1,tripRange=-1,rangeMiles=0)
+fuel("—","l/100 km","—  l/100 km")
 # Optional desktop-only image source in place of the phone's decoded texture.
 if os.environ.get("TEST_MAP_PHOTO"):
     from PySide6.QtQml import QQmlComponent

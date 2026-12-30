@@ -85,13 +85,17 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             font.pixelSize: dash.tab===3?27:dash.tab===1&&index===2?26:dash.tab===2?35:46
                             color: dash.tab===0&&index===2?"#78eabe":dash.tab===2&&index===dash.hour?"#85e2ff":"white"
-                            text: dash.tab===0 ? panel.number(index) : dash.tab===1 ? dash.trip[index] :
+                            text: dash.tab===0 && index===0 && panel.showRange ? dash.remaining :
+                                  dash.tab===0 ? panel.number(index) : dash.tab===1 ? dash.trip[index] :
                                   dash.tab===3 ? dash.menu[index] : reading ? reading.temperature : ""
                         }
                     }
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter; y: dash.tab===2?65:94; color: "#bfd0de"; font.pixelSize: 24
-                        text: dash.tab===0 ? (index===2?"kWh grąžinta":panel.units[index]) : dash.tab===1 ? dash.units[index] :
+                        objectName: "metricUnit"+index
+                        text: dash.tab===0 && index===0 && panel.showRange ? dash.units[0] :
+                              dash.tab===0 && index===0 && panel.estimating ? (panel.meanFuel>0?"Vid. ":"Pask. ")+panel.units[0] :
+                              dash.tab===0 ? (index===2?"kWh grąžinta":panel.units[index]) : dash.tab===1 ? dash.units[index] :
                               dash.tab===3 ? ["Diagnostika","CarPlay","CarPlay"][index] : reading ? reading.hour : ""
                     }
                 }

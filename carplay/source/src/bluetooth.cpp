@@ -20,7 +20,7 @@ extern "C" int ihu_main(void) {
     DeleteFileW(file);
     ihu_log_to_file(file);
     begun=GetTickCount();
-    ihu_log(L"[bluetooth] XC90 CarPlay 1.0.13-xc90.10");
+    ihu_log(L"[bluetooth] XC90 CarPlay 1.0.13-xc90.11");
     if(!shared::open()) return 2;
     auto &b=shared::area->blue; auto &air=shared::area->air; auto &status=shared::area->status;
     b.beat=1;
