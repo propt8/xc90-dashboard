@@ -98,10 +98,16 @@ Item {
                 }
             }
             Text {
+                objectName: "forecastStatus"
                 visible: dash.tab===2 && !dash.hours.length
                 anchors.centerIn: parent; color: "#d0deef"; font.pixelSize: 25
                 text: host.locationState<0 ? "GPS nepasiekiamas" : host.locationState===0 ? "Laukiama GPS" :
-                      host.locationState===2 ? "Netoliese nėra LHMT vietovės" : "Laukiama LHMT prognozės"
+                      host.locationState===2 ? "Netoliese nėra LHMT vietovės" :
+                      host.weatherError===1 ? "Nepavyko prisijungti · patikrink automobilio internetą" :
+                      host.weatherError===2 ? "Saugaus ryšio klaida · patikrink automobilio datą" :
+                      host.weatherError===3 ? "Nepavyko perskaityti LHMT atsakymo" :
+                      host.weatherError===4 ? "„Sensus“ nesuteikė interneto ryšio" :
+                      host.locationState===1 ? "Nėra galiojančios LHMT prognozės" : "Laukiama LHMT prognozės"
             }
             Text {
                 objectName: "dashFooter"; visible: dash.tab===2 && !!dash.current
@@ -173,6 +179,12 @@ Item {
                     }
                 }
                 Text { anchors.verticalCenter: parent.verticalCenter; color: "white"; font.pixelSize: 35; text: dash.sky }
+            }
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter; y: 80; color: "#b9d8ed"; font.pixelSize: 17
+                visible: !dash.hours.length
+                text: host.locationState<=0 ? "GPS" : host.locationState===2 ? "Už LT ribų" :
+                      host.weatherError ? "Ryšio klaida" : "LHMT"
             }
             opacity: weatherTap.pressed?0.7:1
             MouseArea { id: weatherTap; anchors.fill: parent; onClicked: dash.tab=2 }

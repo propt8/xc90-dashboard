@@ -133,7 +133,7 @@ static U draw() {
                 if(on && at.shown==last) ++same;
                 last=at.shown;
                 if(fresh) {
-                    const U vw=motion.vw,vh=motion.vh;
+                    const U vw=motion.outputWidth(),vh=motion.outputHeight();
                     for(U i=0;i<2;i++) {
                         const U format=i?0x190A:0x1909;
                         ActiveTexture(0x84C0+i);
@@ -198,7 +198,7 @@ static bool drawOwn() {
             Sleep(4);
             continue;
         }
-        good=plane::draw(motion.pixels,motion.vw,motion.vh,Top,Lines);
+        good=plane::draw(motion.pixels,motion.outputWidth(),motion.outputHeight(),Top,Lines);
         motion.ready.put(0);
         if(good) { ++drawn; own=1; }
     }

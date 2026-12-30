@@ -58,6 +58,7 @@ static void hide() {
   if(state==RETRY) finish(error);
 }
 static void tick() {
+  if(weatherActive) return; // weather owns the route during retry backoff
   if(state==RETRY) {
     if(GetTickCount()-since<delayMs[sizeof delayMs/sizeof delayMs[0]-retries]) return;
     --retries;

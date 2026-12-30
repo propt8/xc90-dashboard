@@ -25,7 +25,7 @@ static const char MainId[]="4d6f1f5e-5a0c-4c57-9d5b-0c1b7e2a0001",MapId[]="4d6f1
 // picture there, Apple Maps the map with the route (both seen in the car).
 static const char MapUrl[]="maps:/car/instrumentcluster?showCompass=no&showETA=yes&showSpeedLimit=user";
 static const char ListType[]="application/x-apple-binary-plist";
-enum : unsigned { Width=748, Height=808, MapWidth=640, MapHeight=480 };
+enum : unsigned { Width=748, Height=808, MapWidth=768, MapHeight=576 };
 static bool openDoors() {
     for(unsigned base=52100;base<52200;base+=20) {
         unsigned i=0;
@@ -219,14 +219,14 @@ static void display(Node *to,bool map) {
     const unsigned wide=map?MapWidth:Width,high=map?MapHeight:Height;
     w.set(d,"uuid",map?MapId:MainId); w.set(d,"type",map?111u:110u); w.set(d,"maxFPS",30u);
     w.set(d,"widthPixels",wide); w.set(d,"heightPixels",high);
-    w.set(d,"widthPhysical",map?110u:129u); w.set(d,"heightPhysical",map?83u:140u);
+    w.set(d,"widthPhysical",map?151u:129u); w.set(d,"heightPhysical",map?113u:140u);
     w.set(d,"features",10u); w.set(d,"primaryInputDevice",1u);
     w.set(d,"cornerMasks",w.truth(false)); w.set(d,"adjacentViewAreas",w.array());
     w.set(d,"uiAppearanceMode",0u); w.set(d,"uiAppearanceSetting",0u); w.set(d,"mapAppearanceMode",0u); w.set(d,"mapAppearanceSetting",0u);
     // On the driver display the gauges leave 464 x 380 of the surface free, from line 34 (dim.h). The directions
-    // begin 8 lines lower, or they would touch the upper edge of the map.
+    // begin 8 lines lower. The phone renders at 6:5 scale, including the safe area.
     Node *v=area(0,0,wide,high);
-    Node *safe=w.set(v,"safeArea",map ? area(88,42,464,370) : area(0,0,wide,high));
+    Node *safe=w.set(v,"safeArea",map ? area(106,50,556,444) : area(0,0,wide,high));
     w.set(safe,"drawUIOutsideSafeArea",w.truth(false));
     w.set(v,"viewAreaTransitionControl",w.truth(false)); w.set(v,"viewAreaSupportsFocusTransfer",w.truth(false));
     w.add(w.set(d,"viewAreas",w.array()),v);
@@ -246,7 +246,7 @@ static void device(Node *to,const char *id,const char *name,const u8 *d,unsigned
 }
 static char macText[18];
 static void makeMac() { const char *h="0123456789ABCDEF"; for(int i=0;i<6;i++) { macText[3*i]=h[pairing::me.mac[i]>>4]; macText[3*i+1]=h[pairing::me.mac[i]&15]; macText[3*i+2]=i<5?':':0; } }
-static const char Name[]="SensusCarPlay",Version[]="950.7.1";
+static const char Name[]="XC90 CarPlay",Version[]="950.7.1";
 static const Big Features=0x6144540380ull;
 static unsigned info() {
     w.clear();

@@ -74,7 +74,7 @@ static void describe(bool collapsed)
   wchar_t icon[300];
   void *s[3];
   wsprintfW(icon, L"%stile.png", g_dir);
-  new (&s[0]) QString(text(collapsed ? L"SensusCarPlay" : L""));
+  new (&s[0]) QString(text(collapsed ? L"XC90 CarPlay" : L""));
   new (&s[1]) QString(text(L""));
   new (&s[2]) QString(text(collapsed ? icon : L""));
   ivi.describe(sysui, &s[0], &s[1], &s[2], 0, 0, 0, 0, 0);
@@ -210,10 +210,11 @@ public:
        windshield::fault(__atomic_load_n(&shared::area->hudState,__ATOMIC_ACQUIRE)))
         changeAutoHud(false,true);
     hook::tick();
-    if(const char *json=weather::tick(on,stats.active && !stats.pending && stats.submitted>0,location.place)) {
+    if(const char *json=weather::tick(on,stats.active && !stats.pending,location.place)) {
       // The API emits ASCII JSON with Unicode escapes. Reject other encodings.
       const unsigned len=(unsigned)strlen(json);
       auto wide=(ushort_t*)ihu_alloc(len*sizeof(ushort_t));
+      if(!wide) { weather::successful=false; weather::error=3; weather::loaded=nullptr; }
       if(wide) {
         bool valid=true;
         for(unsigned i=0;i<len;++i) {
@@ -221,7 +222,10 @@ public:
           if(wide[i]>127) valid=false;
         }
         auto root=reinterpret_cast<QObject *>(view->rootObject());
-        if(valid && root) root->setProperty("forecastJson",QVariant(QString::fromWCharArray(wide,(int)len)));
+        if(valid && root) {
+          if(location.place!=weather::loaded) set("locationState",3);
+          root->setProperty("forecastJson",QVariant(QString::fromWCharArray(wide,(int)len)));
+        } else { weather::successful=false; weather::error=3; weather::loaded=nullptr; }
         ihu_free(wide);
       }
     }
@@ -248,6 +252,7 @@ public:
     if(!stats.active) stats.begin();
     if(stats.due()) {
       location.sample();
+      set("weatherError",weather::requested==location.place ? weather::error : 0);
       set("locationState",location.state==1 && weather::loaded!=location.place ? 3 : location.state);
       trip::Record r{};
       int status=trip::snapshot(r);
@@ -387,14 +392,14 @@ public:
     shared::area->air.on=air;
     seen=check::Status{};
     publish();
-    wsprintfW(path,L"%sSensusCarPlayReceiver.exe",g_dir);
+    wsprintfW(path,L"%sXC90CarPlayReceiver.exe",g_dir);
     static wchar_t word[]=L"by-app";                      // else it could take itself for started by the radio
     if(!ihu_spawn(path,word)) { ihu_log(L"[host] the receiver did not start, error %u",GetLastError()); state(4); return; }
     changedAt=GetTickCount();
     state(1);
     if(!air) return;
     set("blueStep",0); set("blueError",0); set("hotspot",0); set("knocks",0); set("far",0);
-    wsprintfW(path,L"%sSensusCarPlayBluetooth.exe",g_dir);
+    wsprintfW(path,L"%sXC90CarPlayBluetooth.exe",g_dir);
     if(ihu_spawn(path,0)) { blue=1; blueAt=GetTickCount(); }
     else { ihu_log(L"[host] the wireless test did not start, error %u",GetLastError()); blue=3; shared::area->stop=1; }
     set("blue",blue);
@@ -570,7 +575,7 @@ extern "C" int ihu_main(void)
   HANDLE old = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
   if (old != INVALID_HANDLE_VALUE) { const DWORD size = GetFileSize(old, 0); CloseHandle(old); if (size > 150000) DeleteFileW(path); }
   ihu_log_to_file(path);
-  ihu_log(L"[host] SensusCarPlay in %s, arguments: %s", g_dir, ihu_cmdline ? ihu_cmdline : L"");
+  ihu_log(L"[host] XC90CarPlay in %s, arguments: %s", g_dir, ihu_cmdline ? ihu_cmdline : L"");
   read_arguments();
 
   qInstallMessageHandler(on_qt_message);

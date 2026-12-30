@@ -29,6 +29,7 @@ function read(json,now) {
         var r=data.forecastTimestamps[i]
         if(!r) continue
         var t=timestamp(r.forecastTimeUtc), temp=r.airTemperature
+        if(!rows.length && t===start+3600000) start=t
         if(t!==start+rows.length*3600000 || typeof temp!=="number" || temp < -60 || temp > 60) continue
         rows.push({name:data.place.name,sun:r.conditionCode==="clear" || r.conditionCode==="partly-cloudy" || r.conditionCode==="cloudy-with-sunny-intervals", cloud:r.conditionCode!=="clear",hour:localHour(t),temperature:Math.round(temp)+"°",
                    wind:typeof r.windSpeed==="number"?Math.round(r.windSpeed)+" m/s":"—",

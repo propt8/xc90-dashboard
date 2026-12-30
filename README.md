@@ -1,21 +1,25 @@
 # XC90 Dashboard • T8
 
-## „SensusCarPlay“ su XC90 skydeliu · 1.0.13-xc90.6 · IHU 3.2
+## „XC90 CarPlay“ · 1.0.13-xc90.7 · IHU 3.2
 
 **Eksperimentinis HUD bandymas ant priekinio stiklo, tik stovint ir tik su IHU 3.2.** Ši versija išbandyta kompiuteryje. Pasirinkta [bendruomenės sąsaja](https://github.com/elliotnash/sensus-hud-research) gali palikti seną rodyklę arba sutrikdyti prietaisų skydelio darbą. Programėlė pati netikrina pavaros ir ar įjungta gamyklinė navigacija.
 
-Automobiliui stovint pasirink **Homebrew → Repositories → propt8/xc90-dashboard → main** ir atnaujink sąrašą. Jei saugyklos dar nėra, pridėk `propt8/xc90-dashboard`. Skiltyje **Apps** susirask **SensusCarPlay** ir atnaujink iki **1.0.13-xc90.6**. Jei šią versiją jau įsidiegei iš „hud-test“, pakanka pasirinkti „main“. Paketas tas pats. Jei įdiegta iš kitos saugyklos, paspausk **From …** po programėlės aprašu ir pasirink **propt8/xc90-dashboard**. Prieš patvirtindamas patikrink versiją **1.0.13-xc90.6**. Ši versija pakeičia anksčiau įdiegtą „SensusCarPlay“ tuo pačiu ID 0x000000E9. Atskira „XC90 Dashboard“ programėlė lieka nepakeista.
+**Diegimas.** Automobiliui stovint atverk **Homebrew → Repositories → propt8/xc90-dashboard → main** ir atnaujink sąrašą. Skiltyje **Apps** į paiešką įrašyk **XC90 CarPlay**. Pirmą kartą rinkis diegimo rodyklę. Atskiras ID yra `0x000000CA`. „XC90 Dashboard“ lieka atskira programėlė.
+
+Ankstesnė [versija .6](https://github.com/propt8/xc90-dashboard/tree/v1.0.13-xc90.6) turėjo tą patį ID kaip „SensusCarPlay“. Nauja programėlė jos nepakeičia ir neatkuria originalo. Prieš jungdamas telefoną, senoje programėlėje išjunk „Start with the car“ ir sustabdyk seną imtuvą. Vienu metu paleisk tik vieną imtuvą. Nustatymai, įskaitant „Auto HUD“, atskiri.
+
+**Žemėlapis ir orai.** Telefonui prašoma didesnė 768 × 576 raiška. Visas kadras sumažinamas iki 640 × 480. Posūkio juostos dydis priklauso ir nuo telefono. Orų skiltyje rodoma artimiausios vietovės LHMT prognozė. Reikia automobilio interneto ir GPS duomenų. Žurnalo siuntimo pertraukose dabar gali būti gaunami orai. Jei nepavyksta, „Orai“ rodo priežastį.
 
 ### Auto HUD
 
 Įjunk vieną kartą per **Settings → General → Auto HUD → Įjungti ir įsiminti**. Jau prisijungus telefonu, tą patį jungiklį rasi bakstelėjęs sąnaudų rodmenis. Pagal nutylėjimą „Auto HUD“ išjungtas. „Start with the car“ valdo pačios programėlės paleidimą atskirai.
 
-Kai „SensusCarPlay“ matoma ekrane, „Auto HUD“ laukia šviežių posūkio duomenų be 60 s ribos. Baigus maršrutą ar atjungus telefoną, programėlė prašo rodyklę išvalyti. Pasirinkimas išlieka kitam prisijungimui. Jei HUD neatsako arba nepavyksta išvalyti, automatinis režimas išsijungia. Jei ekrane rodoma įrašymo klaida, po perkrovimo patikrink jungiklį.
+Kai „XC90 CarPlay“ matoma ekrane, „Auto HUD“ laukia šviežių posūkio duomenų be 60 s ribos. Baigus maršrutą ar atjungus telefoną, programėlė prašo rodyklę išvalyti. Pasirinkimas išlieka kitam prisijungimui. Jei HUD neatsako arba nepavyksta išvalyti, automatinis režimas išsijungia. Jei ekrane rodoma įrašymo klaida, po perkrovimo patikrink jungiklį.
 
 ### Kaip patikrinti HUD
 
 1. Įjunk P, sustabdyk gamyklinės navigacijos maršrutą ir užverk kitus HUD valdančius įrankius. [„Volvo“ HUD nustatymuose](https://www.volvocars.com/uk/support/car/xc90/2020/article/8d5ce21f8c14b3a6c0a8cc7221c68fd0/16c8c292c7e5c384c0a81f6f7f757087/4282b97a8c1668ecc0a8cc7272bf6b3f/7691b52588b0f7f5c0a801510defd3f7/) turi būti įjungta **Show Navigation**.
-2. Prijunk „iPhone“ laidu ir „SensusCarPlay“ skydelyje bakstelėk sąnaudų rodmenis. Kai įjungtas „Auto HUD“, telefone paleisk maršrutą. Vienkartiniam bandymui su išjungtu „Auto HUD“ pasirink **Rodyti ant stiklo → Stoviu · įjungti** ir pradėk maršrutą per 60 s. Jei nėra iAP2 ryšio, išvestis nepasiekiama. Žemėlapis prietaisų skydelyje gali veikti ir be šių duomenų.
+2. Prijunk „iPhone“ laidu ir „XC90 CarPlay“ skydelyje bakstelėk sąnaudų rodmenis. Kai įjungtas „Auto HUD“, telefone paleisk maršrutą. Vienkartiniam bandymui su išjungtu „Auto HUD“ pasirink **Rodyti ant stiklo → Stoviu · įjungti** ir pradėk maršrutą per 60 s. Jei nėra iAP2 ryšio, išvestis nepasiekiama. Žemėlapis prietaisų skydelyje gali veikti ir be šių duomenų.
 3. Gavusi kryptį ir atstumą, programėlė apie 3 s ruošia rodyklę. **Komanda išsiųsta** reiškia, kad automobilio programa gavo komandą. Patikrink vaizdą ant stiklo. Jei per 4 s negaunamas naujas atstumas, programėlė prašo rodyklę pašalinti. Posūkių ir maršruto į žurnalą nesiunčiame.
 4. Spausk **Išjungti Auto HUD** arba **Išjungti HUD**, jei reikia – **Kartoti išvalymą**. Prieš važiuodamas patikrink, ar rodyklė dingo ir prietaisų skydelis reaguoja įprastai. Jei liko sena rodyklė arba skydelis užstrigo, nevažiuok, kol jis vėl veiks tinkamai.
 

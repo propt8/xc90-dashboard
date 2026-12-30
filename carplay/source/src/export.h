@@ -26,12 +26,13 @@ static unsigned run(const wchar_t *base) {
         bool good=(entry.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY) && *s;
         for(;*s;s++) good&=*s>='0' && *s<='9';
         if(!good) continue;
-        wsprintfW(folder,L"\\%s\\SensusCarPlay",entry.cFileName);
+        wsprintfW(folder,L"\\%s\\XC90CarPlay",entry.cFileName);
         CreateDirectoryW(folder,0);
         wsprintfW(to,L"%s\\proba.tmp",folder);
         HANDLE out=CreateFileW(to,GENERIC_WRITE,0,0,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,0);
         DWORD put=0;
-        const bool takes=out!=INVALID_HANDLE_VALUE && WriteFile(out,L"SensusCarPlay",26,&put,0) && put==26 && FlushFileBuffers(out);
+        static const char probe[]="XC90CarPlay";
+        const bool takes=out!=INVALID_HANDLE_VALUE && WriteFile(out,probe,sizeof probe-1,&put,0) && put==sizeof probe-1 && FlushFileBuffers(out);
         if(out!=INVALID_HANDLE_VALUE) { CloseHandle(out); DeleteFileW(to); }
         ihu_log(L"[stick] %s: %s",entry.cFileName,takes ? L"takes files" : L"takes none");
         if(!takes) folder[0]=0;

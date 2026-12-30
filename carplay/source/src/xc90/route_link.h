@@ -63,7 +63,7 @@ struct Link {
         static const Byte display[]={0,6,0,0,0,0, 0,8,0,1,'H','U','D',0, 0,6,0,6,0,16};
         static const Byte zero[]={0,0};
         message(0x1d01);
-        field(0,"SensusCarPlay",14); field(1,"XC90",5); field(2,"SensusPlay",11);
+        field(0,"XC90 CarPlay",13); field(1,"XC90",5); field(2,"SensusPlay",11);
         field(3,"0123456",8); field(4,"1.0",4); field(5,"1.0",4);
         field(6,tx,sizeof tx); field(7,rx,sizeof rx); field(8,zero,1); field(9,zero,2);
         field(12,"en",3); field(13,"en",3); field(30,display,sizeof display);

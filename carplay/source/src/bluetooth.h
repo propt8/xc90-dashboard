@@ -141,7 +141,7 @@ static void identify() {
     // The number of our receiver: the library does not tell that of the car's Bluetooth
     const u8 *mac=net.number;
     const bool all=!link.variant;
-    static const char Name[]="SensusCarPlay";
+    static const char Name[]="XC90 CarPlay";
     m.start(0x1d01);
     m.word(0,Name); m.word(1,Name); m.word(2,Name); m.word(3,"0123456"); m.word(4,"1.0.0"); m.word(5,"1.0");
     m.bytes(6,sends,all ? sizeof sends : 0); m.bytes(7,receives,all ? sizeof receives : 0);

@@ -10,7 +10,8 @@ DWORD GetFileAttributesW(const wchar_t*){return INVALID_FILE_ATTRIBUTES;}
 static int x=0,y=0;
 static unsigned fixes=0;
 static bool registered=false;
-extern "C" int gps_start(){return 1;}
+static bool gpsAvailable=true;
+extern "C" int gps_start(){return gpsAvailable;}
 extern "C" void gps_stop(){}
 extern "C" unsigned gps_read(int *a,int *b){*a=x;*b=y;return fixes;}
 extern "C" int net_ask(const char *h) {assert(!registered&&!strcmp(h,"api.meteo.lt")); registered=true; return 1;}
@@ -34,14 +35,21 @@ int main() {
     assert(loc.place && !strcmp(loc.place->code,"kaunas"));
     hook::state=hook::SENDING;
     assert(!tick(true,true,loc.place)&&!registered);
-    hook::state=hook::SENT;
+    hook::state=hook::RETRY; hook::retries=3; hook::since=now-3900;
     assert(!tick(true,true,loc.place)&&registered&&hook::busy());
     assert(!tick(true,true,loc.place));
+    now+=200; hook::tick();
+    assert(hook::state==hook::RETRY && hook::retries==3);
     const char *answer=tick(true,true,loc.place);
-    assert(answer&&!strcmp(answer,"{}")&&!registered&&!hook::busy());
+    assert(answer&&!strcmp(answer,"{}")&&!registered&&!hook::weatherActive && hook::state==hook::RETRY);
     assert(!tick(true,true,loc.place)&&!registered);
+    hook::state=hook::SENT;
     now+=61000;loc.sample();assert(!loc.place);
     loc.stop();assert(!loc.active);
+    gpsAvailable=false; loc.sample();assert(!loc.active);
+    gpsAvailable=true; now+=16000; ++fixes; loc.sample();
+    assert(loc.active && loc.place && !strcmp(loc.place->code,"kaunas"));
+    loc.stop();
     static xc90::Preview map{};
     static unsigned char pixels[xc90::Preview::Bytes]={1};
     map.publish(pixels,640,512,now); assert(!map.ready());

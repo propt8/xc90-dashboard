@@ -79,6 +79,15 @@ assert item('cockpit').property('sky')=='-2°'
 click(540,678)
 assert '6 m/s' in item('dashFooter').property('text')
 snap("weather.png")
+update(locationState=3, weatherError=1)
+assert "internet" in item("forecastStatus").property("text").lower()
+update(locationState=1, weatherError=0)
+# An API response can start at the next whole hour.
+update(forecastJson=json.dumps(dict(data,forecastTimestamps=data["forecastTimestamps"][1:])))
+assert item("cockpit").property("sky")=="-1°"
+update(locationState=3,forecastJson=json.dumps(data))
+assert item("cockpit").property("sky")=="—"
+update(locationState=1)
 update(forecastJson='{')
 assert item('cockpit').property('sky')=='—'
 update(forecastJson=json.dumps(dict(data,forecastCreationTimeUtc=stamp(-8))))

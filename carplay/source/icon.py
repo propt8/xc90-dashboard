@@ -63,12 +63,21 @@ def canvas(w, h):
     return image, p
 
 
+def badge(p, radius):
+    rounded(p,0,0,100,100,radius,gradient(0,0,85,90,'#13344a','#091624','#0b4253'))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.setPen(QPen(QColor('#55eed7'),7,Qt.PenStyle.SolidLine,Qt.PenCapStyle.RoundCap))
+    p.drawArc(QRectF(15,17,70,70),-26*16,232*16)
+    p.setPen(Qt.PenStyle.NoPen)
+    arrow(p,50,53,0.82)
+    rounded(p,32,83,36,5,2.5,'#75ecff')
+
+
 def car():
     # For the iPhone's screen, which rounds the corners itself.
     image, p = canvas(720, 720)
     p.scale(7.2, 7.2)
-    wallpaper(p, 0, 0, 100, 100, 0)
-    arrow(p, 49, 50, 1)
+    badge(p, 0)
     p.end()
     return image.scaled(120, 120, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
 
@@ -78,8 +87,7 @@ def draw(size):
     image, p = canvas(1056, 1056)
     p.translate(168, 168)
     p.scale(7.2, 7.2)
-    wallpaper(p, 0, 0, 100, 100, 24)
-    arrow(p, 49, 50, 1)
+    badge(p, 24)
     p.end()
     return image.scaled(size, size, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
 

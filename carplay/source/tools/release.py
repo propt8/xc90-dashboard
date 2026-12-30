@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""The release of this version for Homebrew (klusekP/SensusCarPlay). GitHub runs it; it changes nothing on GitHub by itself.
+"""XC90 CarPlay standalone Homebrew staging helper. Use a disposable staging directory only.
 
   release.py check                         the version is the same everywhere and README.homebrew.md has English notes for it
   release.py new <homebrew>                prints new=true when app.conf is newer than what that folder has, and the version
   release.py make <homebrew> <package> <repo-tool.py>
                                            puts package, notes and a copy of the source into that folder
 
-<homebrew> is a checkout of klusekP/SensusCarPlay, <package> what build.py has left in out/package."""
+<homebrew> is a disposable single-app index, never the main repository, <package> what build.py has left in out/package."""
 import json
 import re
 import shutil
@@ -15,11 +15,11 @@ import sys
 from pathlib import Path
 
 root = Path(__file__).resolve().parent.parent
-APP = '0x000000E9'
+APP = '0x000000CA'
 NOTES = 'README.homebrew.md'
 # What the copy of the source consists of
 FOLDERS = ['src', 'qml', 'tests', 'third_party', 'host', 'tools', 'ihu']
-FILES = ['build.py', 'icon.py', 'preview.py', 'app.conf', 'LICENSE', 'LICENSE-host.txt', 'LICENSE-sdk.txt', 'NOTICE.txt']
+FILES = ['build.py', 'icon.py', 'preview.py', 'app.conf', 'LICENSE', 'LICENSE-host.txt', 'LICENSE-sdk.txt', 'LICENSE-hud.txt', 'LICENSE-xc90.txt', 'NOTICE.txt', 'XC90.md', 'README.homebrew.md', 'test_strip.py']
 
 
 def text(name):
@@ -29,7 +29,7 @@ def text(name):
 def version():
     conf = text('app.conf')
     code = re.search(r'^Version\s*=\s*(\d+)', conf, re.M)
-    name = re.search(r'^VersionName\s*=\s*(\d+\.\d+\.\d+(?:-[a-z]+)?)\s*(?:;.*)?$', conf, re.M)
+    name = re.search(r'^VersionName\s*=\s*(\d+\.\d+\.\d+(?:-[a-z0-9.]+)?)\s*(?:;.*)?$', conf, re.M)
     if not code or not name:
         sys.exit('app.conf: no Version or VersionName')
     return int(code[1]), name[1]
@@ -49,7 +49,7 @@ def check():
     polish = [n for n, line in enumerate(text(NOTES).splitlines(), 1) if re.search('[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]', line)]
     if polish:
         sys.exit(f'{NOTES}: not in English, line {polish[0]}')
-    for file, said in (('src/receiver.cpp', name), ('src/bluetooth.cpp', name), ('qml/main.qml', name.replace('-', ' '))):
+    for file, said in (('src/receiver.cpp', name), ('src/bluetooth.cpp', name), ('qml/main.qml', name)):
         if said not in text(file):
             sys.exit(f'{file} does not say {said}')
     print(f'{name}: good')

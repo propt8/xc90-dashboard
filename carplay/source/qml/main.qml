@@ -9,7 +9,7 @@ Item {
     property int placeHeight: 0
     property int banner: 0
     property int full: 0
-    property string version: "1.0.13-xc90.6"
+    property string version: "1.0.13-xc90.7"
     property int stripHeight: 48
     property int visibleSeconds: 0
     property int hudReading: 0
@@ -28,6 +28,7 @@ Item {
     onFullChanged: confirmAutoHud=false
     property int musicActive: 0
     property int locationState: 0
+    property int weatherError: 0
     property string forecastJson: ""
     // Only confirmed, scaled tenths may populate the strip. Never bind raw APS codes.
     property int fuelTenths: -1
@@ -170,7 +171,7 @@ Item {
         Text {
             objectName: "headerText"
             x: 126; anchors.verticalCenter: parent.verticalCenter
-            font.pixelSize: 36; font.bold: true; color: "white"; text: "SensusCarPlay"
+            font.pixelSize: 36; font.bold: true; color: "white"; text: "XC90 CarPlay"
         }
         Rectangle { x: 36; width: parent.width-72; height: 1; anchors.bottom: parent.bottom; color: "#36363b" }
     }
@@ -187,7 +188,7 @@ Item {
             Text {
                 x: settings ? 36 : 104; anchors.verticalCenter: parent.verticalCenter
                 font.pixelSize: settings ? 40 : 30; font.bold: true; color: "white"
-                text: settings ? "Settings" : "SensusCarPlay"
+                text: settings ? "Settings" : "XC90 CarPlay"
             }
             Item {
                 objectName: "gear"
@@ -207,7 +208,7 @@ Item {
             Text {
                 visible: pane.height>300
                 width: parent.width; horizontalAlignment: Text.AlignHCenter; font.pixelSize: 36
-                font.bold: true; color: "white"; text: banner ? headline : "SensusCarPlay"
+                font.bold: true; color: "white"; text: banner ? headline : "XC90 CarPlay"
             }
             Text {
                 objectName: "tileWords"
@@ -313,7 +314,7 @@ Item {
                 x: 22; y: 120; width: parent.width-44; wrapMode: Text.WordWrap; font.pixelSize: 24; color: autoFailed ? warning : secondary
                 text: autoFailed===2 ? "It went off by itself: the app did not open the last two times it was started with the car. You can turn it on again." :
                           autoFailed ? "The setting could not be changed. Close the app, open it and try again." :
-                          autoStart ? "On (experimental). SensusCarPlay gets ready about a minute after the car is started. After the next start, open the app once: only then does it stay on. If the app does not open, restart the car once more, or plug in a USB stick with a file named SensusCarPlay-off." :
+                          autoStart ? "On (experimental). XC90CarPlay gets ready about a minute after the car is started. After the next start, open the app once: only then does it stay on. If the app does not open, restart the car once more, or plug in a USB stick with a file named XC90CarPlay-off." :
                                       "Off. Experimental: turn it on to have CarPlay open by itself when you plug in the iPhone."
             }
             Rectangle {
@@ -336,7 +337,7 @@ Item {
             Text {
                 x: 22; anchors.bottom: parent.bottom; anchors.bottomMargin: 40; width: parent.width-44
                 wrapMode: Text.WordWrap; font.pixelSize: 20; color: secondary
-                text: "SensusCarPlay "+root.version+"\nBased on LIVI by Lasse Heitgres (https://github.com/f-io/LIVI). GPL-3.0, no warranty."
+                text: "XC90 CarPlay "+root.version+"\nBased on LIVI by Lasse Heitgres (https://github.com/f-io/LIVI). GPL-3.0, no warranty."
             }
         }
         // ---- the test: how far it has come, and the reports

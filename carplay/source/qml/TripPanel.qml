@@ -182,7 +182,7 @@ Item {
                 objectName: "syncText"; x: 38; y: 702; font.pixelSize: 21; color: "#d2dbe2"
                 text: "Žurnalas    "+panel.syncLabel+"   "+host.tripCount+"/12"
             }
-            Text { x: 38; y: 748; font.pixelSize: 17; color: host.autoHudError ? "#ffb340" : "#90a8bc"; text: host.autoHudError ? host.autoHudWarning : "SensusCarPlay   /   "+host.version }
+            Text { x: 38; y: 748; font.pixelSize: 17; color: host.autoHudError ? "#ffb340" : "#90a8bc"; text: host.autoHudError ? host.autoHudWarning : "XC90 CarPlay   /   "+host.version }
             Rectangle {
                 objectName: "hudDialog"; visible: panel.confirmHud; anchors.fill: parent; color: "#ef0d141e"
                 MouseArea { anchors.fill: parent }

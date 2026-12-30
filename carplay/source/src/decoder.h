@@ -42,17 +42,45 @@ struct Motion {
     Counter available[2][32];
     Buffer *slots[2][32];
     alignas(8) Byte pixels[Width*Height*3/2];
+    // Receiver only. Preserve the negotiated size for the decoder, and keep
+    // both the NV12 preview and the cluster's display surface at 640 x 480.
+    bool compact() const { return previewFrame && vw==768 && vh==576; }
+    U outputWidth() const { return compact()?640:vw; }
+    U outputHeight() const { return compact()?480:vh; }
+    void reduce(const Byte *src,U stride,U rows) {
+        // Six luma samples become five with area weights. Keep UV pairs
+        // together and honour the decoder's separate padded chroma origin.
+        for(U y=0;y<480;y++) {
+            const U t=y%5;
+            const Byte *a=src+(y+y/5)*stride, *b=a+stride;
+            Byte *d=pixels+y*640;
+            for(U x=0;x<640;x+=5,a+=6,b+=6) for(U k=0;k<5;k++) {
+                U upper=a[k]*(5-k)+a[k+1]*(k+1);
+                U lower=b[k]*(5-k)+b[k+1]*(k+1);
+                d[x+k]=(Byte)((upper*(5-t)+lower*(t+1)+18)/36);
+            }
+        }
+        for(U y=0;y<240;y++) {
+            const Byte *a=src+(rows+y+(y+2)/5)*stride;
+            Byte *d=pixels+640*(480+y);
+            for(U x=0;x<320;x++) {
+                U offset=2*(x+(x+2)/5);
+                d[2*x]=a[offset]; d[2*x+1]=a[offset+1];
+            }
+        }
+    }
     void returned(U port,Buffer *b) { for(U i=0;i<32;i++) if(slots[port][i]==b) { available[port][i].put(1); return; } }
     bool copy(Buffer *b,U stride,U rows) {
         if(!b->data || stride<vw || rows<vh || stride>4096 || rows>4096 || b->offset>b->capacity || b->length>b->capacity-b->offset || b->length<stride*(rows+vh/2)) return false;
         const Byte *src=b->data+b->offset;
-        for(U i=0;i<vh*3/2;i++) {
+        if(compact()) reduce(src,stride,rows);
+        else for(U i=0;i<vh*3/2;i++) {
             const Byte *row=src+stride*(i<vh?i:rows+i-vh);
             Byte *dst=pixels+vw*i;
             if(((U)(size_t)row|(U)(size_t)dst|vw)&3) memcpy(dst,row,vw);
             else copyAligned(dst,row,vw);
         }
-        if(previewFrame) previewFrame(pixels,vw,vh);
+        if(previewFrame) previewFrame(pixels,outputWidth(),outputHeight());
         ready.put(1);
         return true;
     }

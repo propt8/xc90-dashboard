@@ -32,7 +32,25 @@ static void put(Byte n,U size,U w=0,U h=0) { std::lock_guard<std::mutex> l(qm); 
 static std::atomic<int> shown{-1},count; static std::atomic<U> shownW,delay{1};
 static void screen() { while(alive) { if(!motion.takes.get() || !motion.ready.get()) { Sleep(1); continue; } const U w=motion.vw,h=motion.vh; const Byte n=motion.pixels[0]; for(U i=0;i<w*h*3/2;i++) assert(motion.pixels[i]==(i<w*h?n:(Byte)(n^0x80))); Sleep(delay); shownW=w; shown=n; ++count; motion.ready.put(0); } }
 static void until(int n) { for(int i=0;i<4000 && shown!=n;i++) Sleep(1); assert(shown==n); }
+static void checkCluster() {
+    // Padded decoder output, distinct turn panel, map and chroma.
+    static Byte src[800*(592+288)]={};
+    for(unsigned y=0;y<576;y++) memset(src+y*800,y<120?20:215,768);
+    for(unsigned y=0;y<288;y++) for(unsigned x=0;x<768;x+=2) {
+        src[(592+y)*800+x]=95; src[(592+y)*800+x+1]=160;
+    }
+    Buffer f{}; f.data=src; f.length=f.capacity=sizeof src;
+    motion.vw=768; motion.vh=576;
+    previewFrame=[](const Byte *p,U w,U h){
+        assert(w==640 && h==480);
+        assert(p[99*w]==20 && p[100*w]==215 && p[w*h-1]==215);
+        for(U i=w*h;i<w*h*3/2;i+=2) assert(p[i]==95 && p[i+1]==160);
+    };
+    assert(motion.copy(&f,800,592));
+    motion.ready.put(0); previewFrame=nullptr;
+}
 int main() {
+    checkCluster();
     source={s_over,s_pause,s_peek,s_pop,s_want}; motion.takes.put(1);
     std::thread e(engine),s(screen),d([]{ run(0); });
     put(9,40); for(int i=0;i<200 && !wants;i++) Sleep(1); Sleep(30); assert(wants && !opened);            // no beginning: left out, a whole picture asked for

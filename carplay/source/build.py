@@ -39,13 +39,13 @@ with ThreadPoolExecutor(8) as pool:
 transport = sorted((br/'src').rglob('*.c')) + [root/'src/xc90/https.c',root/'src/xc90/net/roots.c']
 with ThreadPoolExecutor(5) as pool:
     tls = list(pool.map(compile_one, transport))
-exe = tc.link('SensusCarPlay.exe',[obj]+tls,['coredll','qt'])
+exe = tc.link('XC90CarPlay.exe',[obj]+tls,['coredll','qt'])
 helper = str(out/'receiver.o')
 subprocess.check_call(tc.cxx+tc.cflags+tc.cxxflags+['-Wall','-Wframe-larger-than=3900','-c','src/receiver.cpp','-o',helper])
-helper = tc.link('SensusCarPlayReceiver.exe',[helper]+objects,['coredll'])
+helper = tc.link('XC90CarPlayReceiver.exe',[helper]+objects,['coredll'])
 tester = str(out/'bluetooth.o')
 subprocess.check_call(tc.cxx+tc.cflags+tc.cxxflags+['-Wall','-Wframe-larger-than=3900','-c','src/bluetooth.cpp','-o',tester])
-tester = tc.link('SensusCarPlayBluetooth.exe',[tester],['coredll'])
+tester = tc.link('XC90CarPlayBluetooth.exe',[tester],['coredll'])
 sys.path.insert(0,str(root))
 import icon
 with tempfile.TemporaryDirectory(dir=out) as tmp:
@@ -75,6 +75,6 @@ with tempfile.TemporaryDirectory(dir=out) as tmp:
     def run(action,*args):
         subprocess.check_call([sys.executable,tool,action,repo,*args])
     if not (repo/'spappstore.json').exists():
-        run('init','--name','SensusCarPlay')
+        run('init','--name','XC90CarPlay')
     run('add',pkg,'--ihu','3.2')
     run('check')
