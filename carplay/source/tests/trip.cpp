@@ -77,6 +77,7 @@ int main(){
     offline=false; ++now; hook::tick(); hook::tick(); hook::tick();
     assert(requests.size()==14 && requests.back()==failed);
     flush(); assert(requests.size()==15 && requests.back().find("H01")!=std::string::npos);
+    assert(requests.back().find("\"iap_reply\":0")!=std::string::npos);
     assert(t.reported()==12);
     hud.observe(0,0,false,6000); hud.observe(0,0,false,10999);
     flush(); assert(requests.size()==15);
@@ -92,7 +93,9 @@ int main(){
     assert(hook::tripLog.state==hook::RETRY);
     const auto tripReport=requests.back();
     offline=false;
-    hud.observe(263,0,true,12000); flush();
+    hud.observe(263|(6u<<4),0,true,12000); flush();
+    assert(requests.back().find("\"iap_stream\":2")!=std::string::npos);
+    assert(requests.back().find("\"iap_reply\":1")!=std::string::npos);
     assert(hud.status()==hook::SENT && hook::tripLog.state==hook::RETRY);
     assert(requests.back().find("H01")!=std::string::npos);
     now+=4000; hook::tick(); hook::tick(); hook::tick();

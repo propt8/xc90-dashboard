@@ -186,6 +186,11 @@ for state,label in [(1,'Eilėje'),(2,'Siunčiama'),(3,'Išsiųsta'),(4,'Neišsi�
     assert item('syncText').x()+item('syncText').property('paintedWidth')<item('hudSyncText').x()
 update(hudReading=263,hudSync=3,tripSync=4)
 snap('hud-report61.png')
+for nibble,note in [(4,"neatidarytas"),(5,"neprijungtas"),(6,"be duomenų"),(8,"atmesta")]:
+    update(hudReading=263+(nibble<<4))
+    assert note in item("hudReading").property("text")
+    assert item("hudReading").property("paintedWidth")<=item("hudReading").width()
+    assert not item("hudArrow").isVisible() and item("xc90Panel").property("retryLink")
 update(hudReading=0,hudSync=0,tripSync=3)
 assert 'Nėra iAP2' in item('hudReading').property('text')
 for reason in range(1,9):

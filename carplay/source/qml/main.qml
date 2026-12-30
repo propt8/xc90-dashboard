@@ -9,7 +9,7 @@ Item {
     property int placeHeight: 0
     property int banner: 0
     property int full: 0
-    property string version: "1.0.13-xc90.11"
+    property string version: "1.0.13-xc90.12"
     property int stripHeight: 48
     property int tripSeconds: -1
     property int tripMetres: -1

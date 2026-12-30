@@ -2,13 +2,29 @@
 // Included in session, after the event writer. Reuse its authenticated command path.
 // As in LIVI, iAP replies can arrive by command or on the phone's optional data stream.
 static guidance::Link navigation;
-static bool routeOffered;
+static bool routeOffered, waitForStream;
+static unsigned detectSeq, detectReply;
+static void routeResponse(const Request &r) {
+    // Match only the latest detection request, never a map or media reply.
+    if(!detectSeq || !r.cseqSize || r.cseqSize>10 || r.pathSize!=3) return;
+    unsigned seq=0;
+    for(unsigned i=0;i<r.cseqSize;++i) {
+        char c=r.cseqText[i];
+        if(c<'0' || c>'9' || seq>(~0u-unsigned(c-'0'))/10) return;
+        seq=seq*10+unsigned(c-'0');
+    }
+    if(seq!=detectSeq) return;
+    detectSeq=0;
+    detectReply=r.path[0]=='2' ? 1 : 2;
+}
 static bool sendNavigation(const u8 *p,unsigned n) {
     if(events.line==None || !events.c.on || !status->now) return false;
     w.clear();
     Node *args=w.dict();
     w.set(args,"data",w.data(p,n));
-    return command("iAPSendMessage",args);
+    if(!command("iAPSendMessage",args)) return false;
+    if(n==6 && p[0]==255 && p[1]==85) detectSeq=events.cseq;
+    return true;
 }
 static void routeCommand(const plist::Reader &p) {
     if(!routeOffered || !status->now || !events.c.on || !p.is(p.get(p.root(),"type"),"iAPSendMessage")) return;
@@ -55,18 +71,37 @@ struct RouteData {
     }
 };
 static RouteData routeData;
-static void routeEnd() {
-    routeData.close(); navigation.close(); routeOffered=false;
+static void routeStreamUp(S s) {
+    routeData.line=s;
+    waitForStream=false;
+    // A return channel can appear after the last probe. Only reopen an
+    // unanswered discovery, never interrupt a partial packet or a live link.
+    if((navigation.error==guidance::Link::Silent ||
+       (navigation.phase==guidance::Link::Detect && navigation.tries>=6)) && !navigation.have)
+        navigation.close();
+}
+static void routeEnd(bool streamOnly) {
+    routeData.close(); navigation.close();
+    if(!streamOnly) routeOffered=false;
+    waitForStream=streamOnly;
+    detectSeq=detectReply=0;
     if(shared::area) __atomic_store_n(&shared::area->routeRetry,0u,__ATOMIC_RELEASE);
     if(shared::area) __atomic_store_n(&shared::area->hudPermit,0u,__ATOMIC_RELEASE);
     if(shared::area) __atomic_store_n(&shared::area->guidance,0u,__ATOMIC_RELEASE);
 }
 static void routeTick(unsigned now) {
     const bool retry=__atomic_exchange_n(&shared::area->routeRetry,0u,__ATOMIC_ACQ_REL)!=0;
-    if(routeOffered && status->now && events.line!=None && events.c.on &&
-       (navigation.phase==guidance::Link::Off || (retry && navigation.retryable())))
+    if(routeOffered && !waitForStream && status->now && events.line!=None && events.c.on &&
+       (navigation.phase==guidance::Link::Off || (retry && navigation.retryable()))) {
+        detectSeq=detectReply=0;
         navigation.start(now,sendNavigation);
-    const unsigned sample=navigation.sample(now);
+    }
+    unsigned sample=navigation.sample(now);
+    // Only H01 uses the otherwise unused direction nibble for transport status.
+    if(navigation.error==guidance::Link::Silent) {
+        const unsigned stream=!routeData.wanted ? 0 : routeData.line==None ? 1 : 2;
+        sample|=(stream|(detectReply<<2))<<4;
+    }
     __atomic_store_n(&shared::area->guideAt,navigation.route.at,__ATOMIC_RELEASE);
     __atomic_store_n(&shared::area->guidance,sample,__ATOMIC_RELEASE);
 }

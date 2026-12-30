@@ -168,7 +168,11 @@ Item {
                 property int sample: host.hudReading
                 property int stateCode: sample & 15
                 property int problem: sample >> 8
-                property string issue: ["Ryšio klaida","H01 · Telefonas neatsakė","H02 · Ryšys nesuderintas",
+                property string discovery: (glyph>>2)===2 ? "H01 · Užklausa atmesta" :
+                    (glyph&3)===2 ? "H01 · Kanalas be duomenų" :
+                    (glyph&3)===1 ? "H01 · Kanalas neprijungtas" :
+                    (glyph>>2)===1 ? "H01 · Kanalas neatidarytas" : "H01 · Telefonas neatsakė"
+                property string issue: ["Ryšio klaida",discovery,"H02 · Ryšys nesuderintas",
                     "H03 · Sąranka nebaigta","H04 · Netinkamas pranešimas","H05 · Ryšys atmestas",
                     "H06 · Nepavyko išsiųsti","H07 · Duomenų srautas nutrūko","H08 · Klaidingi posūkio duomenys"][problem] || "Ryšio klaida"
                 property int glyph: (sample >> 4) & 15

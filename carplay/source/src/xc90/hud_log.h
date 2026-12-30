@@ -11,7 +11,7 @@ struct HudLog {
         NoResponse, ClearFailed, Stopped, TimedOut, SaveFailed, DeleteFailed, Count
     };
     struct Event {
-        unsigned code,ms,automatic,guide,output;
+        unsigned code,ms,automatic,guide,output,transport;
     };
     Event queue[Count]{};
     unsigned head=0,size=0,seen=0,lastGuide=~0u,since=0;
@@ -20,10 +20,10 @@ struct HudLog {
         // Preserve unsent events across reconnects, reset per-connection deduplication.
         seen=0; lastGuide=~0u; submitted=false;
     }
-    void record(unsigned code,unsigned ms,bool automatic,unsigned guide,unsigned output) {
+    void record(unsigned code,unsigned ms,bool automatic,unsigned guide,unsigned output,unsigned transport=0) {
         if(!code || code>=Count || (seen&(1u<<code)) || size==Count) return;
         seen|=1u<<code;
-        queue[(head+size++)%Count]={code,ms,automatic,guide&15,output};
+        queue[(head+size++)%Count]={code,ms,automatic,guide&15,output,transport};
     }
     void observe(unsigned reading,unsigned output,bool automatic,unsigned ms) {
         const unsigned guide=reading&15;
@@ -32,7 +32,7 @@ struct HudLog {
             record(NoResponse+output-windshield::Unavailable,ms,automatic,guide,output);
         if(guide==guidance::Invalid) {
             unsigned reason=reading>>8;
-            if(reason>=H01 && reason<=H08) record(reason,ms,automatic,guide,output);
+            if(reason>=H01 && reason<=H08) record(reason,ms,automatic,guide,output,reason==H01 ? (reading>>4)&15 : 0);
         } else if(guide==guidance::Expired || guide==guidance::Unsupported) {
             record(guide==guidance::Expired?Expired:Unsupported,ms,automatic,guide,output);
         } else if(ms-since>=5000 && (guide==guidance::Unavailable || guide==guidance::Incomplete)) {
@@ -58,6 +58,10 @@ struct HudLog {
         body.field("auto_hud",e.automatic);
         body.field("guide_state",e.guide);
         body.field("output_state",e.output);
+        if(e.code==H01) {
+            body.field("iap_stream",e.transport&3);
+            body.field("iap_reply",e.transport>>2);
+        }
         body.add("}");
         job.retries=sizeof hook::delayMs/sizeof hook::delayMs[0];
         if(!hook::post(hook::label,job.hostname,job.request,body)) return job.finish(hook::ADDRESS);

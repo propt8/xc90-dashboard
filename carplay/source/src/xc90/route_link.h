@@ -124,7 +124,12 @@ struct Link {
         }
     }
     void receive(const Byte *data,U length) {
-        if(phase==Off || phase==Failed) return;
+        // A late reply on this same authenticated connection can finish
+        // detection. Never revive sync failures, refusals or a closed link.
+        if(phase==Off || (phase==Failed && error!=Silent)) return;
+        if(phase==Failed) {
+            phase=Detect; started=GetTickCount(); error=None; route.reset(Waiting);
+        }
         if(!data || !length || length>sizeof incoming-have) return fail();
         memcpy(incoming+have,data,length); have+=length;
         static const Byte detect[]={255,85,2,0,238,16};

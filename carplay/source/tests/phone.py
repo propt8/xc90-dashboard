@@ -222,6 +222,7 @@ assert prog.returncode == 0
 if hud:
     assert [x for x in out.splitlines() if x.startswith("TEST_GLASS")] == [
         "TEST_GLASS guide 12","TEST_GLASS arrow 12 400","TEST_GLASS clear"],out[-2100:]
+    assert 'TEST_HUD 327\n' in out, out[-1600:]  # H01, event accepted, no stream yet
     assert 'TEST_HUD 102598' in out and 'TEST_HUD 8' in out, out[-1400:]
     assert out.rsplit('TEST_HUD ',1)[1].startswith('0')
 else: assert 'TEST_HUD ' not in out and 'TEST_GLASS' not in out

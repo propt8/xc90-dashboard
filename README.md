@@ -1,10 +1,10 @@
 # XC90 Dashboard • T8
 
-## „XC90 CarPlay“ · 1.0.13-xc90.11 · IHU 3.2
+## „XC90 CarPlay“ · 1.0.13-xc90.12 · IHU 3.2
 
 **Eksperimentinis HUD bandymas ant priekinio stiklo, tik stovint ir tik su IHU 3.2.** Ši versija išbandyta kompiuteryje. Pasirinkta [bendruomenės sąsaja](https://github.com/elliotnash/sensus-hud-research) gali palikti seną rodyklę arba sutrikdyti prietaisų skydelio darbą. Programėlė pati netikrina pavaros ir ar įjungta gamyklinė navigacija.
 
-**Diegimas.** Automobiliui stovint atverk **Homebrew → Repositories → propt8/xc90-dashboard → main** ir atnaujink sąrašą. Skiltyje **Apps** į paiešką įrašyk **XC90 CarPlay**. Jei įdiegta .7–.10 versija, rinkis **Update**. Pirmą kartą rinkis diegimo rodyklę. Atskiras ID yra `0x000000CA`. „XC90 Dashboard“ lieka atskira programėlė.
+**Diegimas.** Automobiliui stovint atverk **Homebrew → Repositories → propt8/xc90-dashboard → main** ir atnaujink sąrašą. Skiltyje **Apps** į paiešką įrašyk **XC90 CarPlay**. Jei įdiegta .7–.11 versija, rinkis **Update**. Pirmą kartą rinkis diegimo rodyklę. Atskiras ID yra `0x000000CA`. „XC90 Dashboard“ lieka atskira programėlė.
 
 Ankstesnė [versija .6](https://github.com/propt8/xc90-dashboard/tree/v1.0.13-xc90.6) turėjo tą patį ID kaip „SensusCarPlay“. Nauja programėlė jos nepakeičia ir neatkuria originalo. Prieš jungdamas telefoną, senoje programėlėje išjunk „Start with the car“ ir sustabdyk seną imtuvą. Vienu metu paleisk tik vieną imtuvą. Nustatymai, įskaitant „Auto HUD“, atskiri.
 
@@ -18,13 +18,13 @@ Ankstesnė [versija .6](https://github.com/propt8/xc90-dashboard/tree/v1.0.13-xc
 
 ### Automatiniai HUD klaidų pranešimai
 
-Programėlė siunčia HUD klaidas į tą pačią viešą „webhook.cool“ dėžutę atskirais įrašais su žyma `hud_error`. Kiekvieną klaidos kodą registruoja kartą per „CarPlay“ prisijungimą. Pranešime yra versija, klaidos kodas, laikas nuo prisijungimo, „Auto HUD“ pasirinkimas ir du būsenų numeriai. Maršrutas, posūkio kryptis, atstumas ir identifikatoriai neįtraukiami. Ryšio klaidos registruojamos ir išjungus „Auto HUD“.
+Programėlė siunčia HUD klaidas į tą pačią viešą „webhook.cool“ dėžutę atskirais įrašais su žyma `hud_error`. Kiekvieną klaidos kodą registruoja kartą per „CarPlay“ prisijungimą. Pranešime yra versija, klaidos kodas, laikas nuo prisijungimo, „Auto HUD“ pasirinkimas ir du būsenų numeriai. Prie H01 papildomai pateikiamos dvi ryšio būsenos. `iap_stream` 0 reiškia, kad duomenų kanalo sąranka nepriimta arba negauta, 1 – laukiama prisijungimo, 2 – kanalas prijungtas. `iap_reply` 0 reiškia, kad užklausos atsakymo neužfiksuota, 1 – komanda patvirtinta, 2 – gautas kitas atsakymas. Maršrutas, posūkio kryptis, atstumas ir identifikatoriai neįtraukiami. Ryšio klaidos registruojamos ir išjungus „Auto HUD“.
 
 Prie žurnalo matysi atskirą HUD siuntimo būseną. **HUD Išsiųsta** reiškia, kad serveris priėmė klaidos pranešimą. Nepavykus programėlė bando dar kartą po 4, 10 ir 20 sekundžių. Reikia automobilio interneto ryšio. Neišsiųsti pranešimai saugomi tik veikiančios programėlės atmintyje.
 
 ### HUD ryšys su telefonu
 
-Jei telefonas vėluoja atsakyti, programėlė pakartoja pradines užklausas iki penkių kartų. Kai matai **H01** (telefonas neatsakė) arba **H02** (ryšys nesuderintas), pasirink **Bandyti prisijungti dar kartą**. Mygtukas pakartoja tik ryšio užklausą. Kad atsirastų rodyklė, reikia įjungto „Auto HUD“ arba vienkartinio bandymo ir naujų posūkio duomenų. Užrašas **Laukiama maršruto** reiškia, kad ryšys jau užmegztas.
+Jei telefonas vėluoja atsakyti, programėlė pakartoja pradines užklausas iki penkių kartų. Nuo .12 versijos programa priima ir po 12 sekundžių pavėluotą ryšio atsakymą. Jei telefonas tik tada prijungia duomenų kanalą, programa automatiškai pakartoja ryšio užklausas. Jei lieka **H01** (negautas visas pradinis atsakymas) arba **H02** (ryšys nesuderintas), pasirink **Bandyti prisijungti dar kartą**. Mygtukas pakartoja tik ryšio užklausą. Kad atsirastų rodyklė, reikia įjungto „Auto HUD“ arba vienkartinio bandymo ir naujų posūkio duomenų. Užrašas **Laukiama maršruto** reiškia, kad ryšys jau užmegztas.
 
 Kiti pranešimai padeda nustatyti, kur sustojo ryšys. **H03** reiškia, kad baigėsi sąrankos laikas, **H04** žymi netinkamą pranešimą, **H05** – atmestą ryšį, **H06** – siuntimo klaidą, **H07** – nutrūkusį srautą, **H08** – klaidingus posūkio duomenis. Matomas žemėlapis prietaisų skydelyje negarantuoja, kad telefonas perduoda ir HUD reikalingus duomenis.
 

@@ -3,7 +3,8 @@ import plistlib,struct,time
 
 def setup_route(line,events,stream,key,derive):
     def read():
-        h,_,b=events.message()
+        h,headers,b=events.message()
+        events.send(("RTSP/1.0 200 OK\r\nCSeq: "+headers["CSeq"]+"\r\n\r\n").encode())
         x=plistlib.loads(b)
         assert x["type"]=="iAPSendMessage", x["type"]
         return x["params"]["data"]
@@ -23,7 +24,23 @@ def setup_route(line,events,stream,key,derive):
         assert sum(b[:9])%256==sum(b[9:])%256==0 and b[9:11]==b'@@' and int.from_bytes(b[13:15],"big")==tag
         return b[15:-1]
     def ack():assert len(read())==9
-    push(marker[:2]); push(marker[2:])
+    # The control path acknowledges all probes, but no return stream for 12s.
+    for _ in range(4): assert read()==marker
+    for _ in range(4):
+        time.sleep(2)
+        line.ask("POST","/feedback")
+    def chan(uuid):
+        return line.ask('SETUP','/1',{'streams':[dict(type=130,clientTypeUUID=uuid,seed=82)]})['streams']
+    assert not chan("unrelated")
+    meta=chan('E9459FD0-BCAD-4C45-820F-1E72447EF2F2')[0]
+    assert meta["type"]==130 and meta["streamID"]==1
+    tunnel=stream(meta['dataPort'])
+    tunnel.on(derive(key,'DataStream-Salt82','DataStream-Output-Encryption-Key'),bytes(32))
+    def deliver(data):
+        header=struct.pack('>I4s8x4s12x',32+len(data),b'asyn',b'comm')
+        tunnel.send(header+data,pieces=12)
+    assert read()==marker  # one fresh discovery when the late stream connects
+    deliver(marker[:2]); deliver(marker[2:])
     syn=read()
     assert syn[4]==128 and sum(syn[:9])%256==0
     assert read()==syn
@@ -37,16 +54,6 @@ def setup_route(line,events,stream,key,derive):
     push(message(5,0xaa02,bytes.fromhex("0018 0000")+bytes(range(20)))); ack()
     assert len(response(0xaa03))>20
     push(message(6,0xaa05)); ack(); assert response(0x5200)==bytes.fromhex("0004 0002")
-    def chan(uuid):
-        return line.ask('SETUP','/1',{'streams':[dict(type=130,clientTypeUUID=uuid,seed=82)]})['streams']
-    assert not chan("unrelated")
-    meta=chan('E9459FD0-BCAD-4C45-820F-1E72447EF2F2')[0]
-    assert meta["type"]==130 and meta["streamID"]==1
-    tunnel=stream(meta['dataPort'])
-    tunnel.on(derive(key,'DataStream-Salt82','DataStream-Output-Encryption-Key'),bytes(32))
-    def deliver(data):
-        header=struct.pack('>I4s8x4s12x',32+len(data),b'asyn',b'comm')
-        tunnel.send(header+data,pieces=12)
     turn=message(7,0x5202,bytes.fromhex('0006 0001 0002 0005 0003 01'))
     deliver(turn[:11]);deliver(turn[11:]);ack()
     guidance=message(8,0x5201,bytes.fromhex('0005 0001 01 0006 000d 0002 0008 000a 00000190'))
@@ -56,3 +63,9 @@ def setup_route(line,events,stream,key,derive):
     time.sleep(.12)
     line.ask("TEARDOWN","/1",dict(streams=[dict(type=130,streamID=1)]))
     tunnel.s.close()
+    # A new return stream within the same connection should still be accepted.
+    meta=chan('e9459fd0-bcad-4c45-820f-1e72447ef2f2')[0]
+    again=stream(meta['dataPort'])
+    assert read()==marker
+    line.ask("TEARDOWN","/1",dict(streams=[dict(type=130,streamID=1)]))
+    again.s.close()

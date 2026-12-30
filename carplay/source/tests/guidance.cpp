@@ -29,13 +29,21 @@ static void checkRecovery() {
         assert(attempts.size()==(i<6 ? i+1 : 6));
     }
     assert(link.retryable() && link.sample(clockMs)==(Invalid|(1u<<8)));
-    link.start(clockMs,sendPacket);
     Bytes marker=attempts.front();
+    // H01 does not discard a valid late reply. No new detection is sent.
+    link.receive(marker.data(),2);
+    link.receive(marker.data()+2,marker.size()-2);
+    assert(attempts.size()==7 && link.phase==Link::Sync && link.route.sample(clockMs)==Waiting);
+    clockMs+=12000;
+    assert(link.sample(clockMs)==(Invalid|(2u<<8)));
+    link.receive(marker.data(),marker.size());
+    assert(link.phase==Link::Failed);
+    link.start(clockMs,sendPacket);
     link.receive(marker.data(),marker.size());
     assert(link.phase==Link::Sync);
     const auto syn=attempts.back();
     clockMs+=500; link.sample(clockMs);
-    assert(attempts.size()==9 && attempts.back()==syn);
+    assert(attempts.size()==10 && attempts.back()==syn);
     link.receive(marker.data(),marker.size());
     assert(link.phase==Link::Sync);
     clockMs+=12000;

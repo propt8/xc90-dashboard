@@ -349,7 +349,7 @@ static bool answer(S to,pairing::Cipher &c,const Request &r,unsigned code,const 
     return send(to,c,t,body,n);
 }
 static struct { S line; pairing::Cipher c; u8 box[32768],plain[65536]; unsigned n,pn,cseq; u8 shared[32]; bool wanted; } events;
-static void routeEnd();
+static void routeEnd(bool streamOnly=false);
 static void endEvents() { routeEnd(); sock::close(events.line); events.line=None; events.n=events.pn=0; events.c.on=false; events.wanted=false; }
 static bool command(const char *type,Node *params) {
     if(events.line==None) return false;
@@ -465,7 +465,7 @@ static void onEvents() {
     if(!events.c.open(events.box,events.n,events.plain,events.pn,sizeof events.plain)) { ihu_log(L"[events] cannot be opened"); endEvents(); return; }
     Request r; unsigned taken; int e;
     while((e=parse(events.plain,events.pn,r,taken))==1) {
-        if(begins(r.method,r.methodSize,"RTSP/") || begins(r.method,r.methodSize,"HTTP/")) { if(!begins(r.path,r.pathSize,"200")) ihu_log(L"[events] the phone refuses a command: %u%u%u",r.pathSize>2?r.path[0]-'0':0,r.pathSize>2?r.path[1]-'0':0,r.pathSize>2?r.path[2]-'0':0); }
+        if(begins(r.method,r.methodSize,"RTSP/") || begins(r.method,r.methodSize,"HTTP/")) { routeResponse(r); if(!begins(r.path,r.pathSize,"200")) ihu_log(L"[events] the phone refuses a command: %u%u%u",r.pathSize>2?r.path[0]-'0':0,r.pathSize>2?r.path[1]-'0':0,r.pathSize>2?r.path[2]-'0':0); }
         else { answer(events.line,events.c,r,200,0,0,0); routeEvent(r); }
         memmove(events.plain,events.plain+taken,events.pn-taken); events.pn-=taken;
     }
@@ -657,7 +657,9 @@ bool Line::handle(const Request &r) {
         for(unsigned i=0;i<p.items(streams) && i<8;i++) {
             const unsigned type=p.small(p.get(p.item(streams,i),"type"));
             ihu_log(L"[session] the phone ends stream %u",type);
-            if(owner==this && (type==110 || (type==130 && p.small(p.get(p.item(streams,i),"streamID"))==1))) routeEnd();
+            if(owner==this && type==110) routeEnd();
+            if(owner==this && type==130 && routeData.wanted && p.small(p.get(p.item(streams,i),"streamID"))==1)
+                routeEnd(true);
             if(type==110 || type==111) screen[type-110].end();
             else if(type==100 || type==101) { sounds[type-100].end(); if(type==100) status->soundKind=0; }
         }
@@ -808,7 +810,7 @@ static void step(unsigned ms) {
             if(l) { l->line=s; l->from=from; l->heardAt=GetTickCount(); } else sock::close(s);
         } else if(i==Guidance) {
             if(!owner || !sock::same(from,owner->from) || !routeData.wanted || routeData.line!=None) sock::close(s);
-            else routeData.line=s;
+            else routeStreamUp(s);
         } else if(i==Events) {
             if(!events.wanted || events.line!=None) { sock::close(s); continue; }
             events.line=s; events.n=events.pn=events.cseq=0;
