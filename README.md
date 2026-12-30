@@ -4,7 +4,7 @@
 
 **Eksperimentinis HUD bandymas ant priekinio stiklo, tik stovint ir tik su IHU 3.2.** Ši versija išbandyta kompiuteryje. Pasirinkta [bendruomenės sąsaja](https://github.com/elliotnash/sensus-hud-research) gali palikti seną rodyklę arba sutrikdyti prietaisų skydelio darbą. Programėlė pati netikrina pavaros ir ar įjungta gamyklinė navigacija.
 
-Automobiliui stovint pasirink **Homebrew → Repositories → propt8/xc90-dashboard → main → hud-test** ir atnaujink sąrašą. Jei saugyklos dar nėra, pridėk `propt8/xc90-dashboard@hud-test`. Skiltyje **Apps** susirask **SensusCarPlay**. Jei įdiegta iš kitos saugyklos, paspausk **From …** po programėlės aprašu ir pasirink **propt8/xc90-dashboard**. Prieš patvirtindamas patikrink versiją **1.0.13-xc90.6**. Ši versija pakeičia anksčiau įdiegtą „SensusCarPlay“ tuo pačiu ID 0x000000E9. Atskira „XC90 Dashboard“ programėlė lieka nepakeista.
+Automobiliui stovint pasirink **Homebrew → Repositories → propt8/xc90-dashboard → main** ir atnaujink sąrašą. Jei saugyklos dar nėra, pridėk `propt8/xc90-dashboard`. Skiltyje **Apps** susirask **SensusCarPlay** ir atnaujink iki **1.0.13-xc90.6**. Jei šią versiją jau įsidiegei iš „hud-test“, pakanka pasirinkti „main“. Paketas tas pats. Jei įdiegta iš kitos saugyklos, paspausk **From …** po programėlės aprašu ir pasirink **propt8/xc90-dashboard**. Prieš patvirtindamas patikrink versiją **1.0.13-xc90.6**. Ši versija pakeičia anksčiau įdiegtą „SensusCarPlay“ tuo pačiu ID 0x000000E9. Atskira „XC90 Dashboard“ programėlė lieka nepakeista.
 
 ### Auto HUD
 
