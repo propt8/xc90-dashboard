@@ -9,7 +9,7 @@ Item {
     property int placeHeight: 0
     property int banner: 0
     property int full: 0
-    property string version: "1.0.13-xc90.16"
+    property string version: "1.0.13-xc90.17"
     property int stripHeight: 48
     property int tripSeconds: -1
     property int tripMetres: -1
@@ -25,8 +25,20 @@ Item {
         if(autoHud || autoHudError===2) root.probe(23)
         else confirmAutoHud=true
     }
-    onPlayingChanged: confirmAutoHud=false
-    onFullChanged: confirmAutoHud=false
+    property int hudTrial: 0
+    property bool testOpen: false
+    property bool testConfirmed: false
+    property bool testReported: false
+    property bool testBusy: testConfirmed && (hudTrial<=3 || hudTrial===8 || hudTrial===9)
+    function closeTest() {
+        if(testBusy && testOpen) root.probe(31)
+        testOpen=false
+        testConfirmed=false
+    }
+    onPlayingChanged: { confirmAutoHud=false; if(playing) closeTest() }
+    onFullChanged: { confirmAutoHud=false; if(!full) closeTest() }
+    onActivePaneChanged: if(!activePane) closeTest()
+    onPageChanged: if(page!==1) closeTest()
     property int musicActive: 0
     property int locationState: 0
     property int mirroring: 0
@@ -332,7 +344,8 @@ Item {
             }
             Rectangle {
                 id: hudOption; objectName: "autoHudSetting"
-                y: explainStart.y+explainStart.height+24; width: parent.width; height: 94
+                y: explainStart.y+explainStart.height+24; width: parent.width/2-8; height: 94
+                anchors.right: parent.right
                 color: surface; radius: 24
                 Text { x: 26; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 28; color: "white"; text: "Auto HUD" }
                 Rectangle {
@@ -341,6 +354,16 @@ Item {
                     Rectangle { x: autoHud ? 46 : 4; y: 4; width: 48; height: 48; radius: 24; color: "white" }
                 }
                 MouseArea { anchors.fill: parent; onClicked: root.toggleAutoHud() }
+            }
+            Rectangle {
+                objectName: "testHudButton"; y: hudOption.y; width: hudOption.width; height: hudOption.height
+                radius: 24; color: enabled ? "#144c68" : surface
+                enabled: !now && !playing && blue!==1 && libraries!==1
+                Text { anchors.centerIn: parent; text: "Testuoti HUD"; font.pixelSize: 28; color: parent.enabled ? "#a5edff" : secondary }
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: { root.testConfirmed=false; root.testReported=false; root.testOpen=true }
+                }
             }
             Text {
                 objectName: "hudHelp"; x: 22; y: hudOption.y+108; width: parent.width-44; font.pixelSize: 22; wrapMode: Text.WordWrap
@@ -512,6 +535,59 @@ Item {
                     x: 315; y: 384; width: 333; height: 78; radius: 18; color: "#196050"
                     Text { anchors.centerIn: parent; font.pixelSize: 24; color: "white"; text: "Įjungti ir įsiminti" }
                     MouseArea { anchors.fill: parent; onClicked: { root.confirmAutoHud=false; root.probe(22) } }
+                }
+            }
+        }
+        Rectangle {
+            visible: root.testOpen && root.big && !now && !playing
+            objectName: "testHudDialog"; anchors.fill: parent; z: 6; color: "#f0091019"
+            MouseArea { anchors.fill: parent }
+            Rectangle {
+                width: 680; height: 550; anchors.centerIn: parent
+                scale: Math.min(1,(parent.width-24)/width,(parent.height-24)/height)
+                color: "#112331"; border.color: "#38637a"; radius: 30
+                Text { x: 32; y: 33; color: "#86e5d7"; font.pixelSize: 23; font.bold: true; text: "HUD   /   IHU 3.2" }
+                Text {
+                    objectName: "trialHeading"; x: 32; y: 84; font.pixelSize: 33; font.bold: true; color: "white"
+                    text: !testConfirmed ? "Bandomasis posūkis" : ["Pradedama…","Laukiama atsako…","Ruošiama rodyklė…",
+                          "Komanda išsiųsta","Ar matei rodyklę ant stiklo?","Bandymas nutrauktas","HUD neatsakė",
+                          "Išvalymas nepatvirtintas","Stabdoma…","Paleidžiamas imtuvas…","Nėra ryšio su imtuvu"][hudTrial]
+                }
+                Text { x: 32; y: 152; color: "#a5edff"; font.pixelSize: 30; text: "Į dešinę    ·    100 m    ·    3 s" }
+                Text {
+                    objectName: "trialInstructions"; x: 32; y: 224; width: 616; wrapMode: Text.WordWrap
+                    font.pixelSize: 24; lineHeight: 1.1; color: testConfirmed && (hudTrial===7 || hudTrial===10) ? "#ffbf72" : "#dfedf5"
+                    text: !testConfirmed ? "Tik stovint. Įjunk P, sustabdyk „Volvo“ navigaciją ir atjunk telefoną. Įsitikink, kad HUD įjungtas.\n\nPrograma netikrina pavaros. Gali užstrigti rodyklė ar skydelis. Prieš važiuodamas patikrink abu."
+                        : testBusy ? "Lik stovėti su įjungta P pavara. Stebėk priekinį stiklą. Bandymas baigsis automatiškai."
+                        : hudTrial===4 ? "Automobilis patvirtino išvalymo komandą. Patikrink, ar rodyklė dingo ir skydelis veikia."
+                        : hudTrial===5 ? "Patikrink skydelį ir ar ant stiklo neliko rodyklės. Bandymui atjunk telefoną."
+                        : hudTrial===6 ? "Nepavyko paruošti arba parodyti rodyklės. Patikrink, ar automobilyje įjungtas HUD."
+                        : "Nevažiuok, kol neįsitikinsi, kad skydelis veikia ir ant stiklo neliko bandomosios rodyklės."
+                }
+                Text {
+                    x: 32; y: 400; font.pixelSize: 21; color: "#86e5d7"
+                    visible: testConfirmed && (testReported || hudTrial===6 || hudTrial===7 || hudTrial===10)
+                    text: ["","Klaida laukia siuntimo","Siunčiama…","Klaida išsiųsta","Klaidos išsiųsti nepavyko","Siuntimas kartojamas"][hudSync] || ""
+                }
+                Rectangle {
+                    objectName: "testHudCancel"; x: 32; y: 446; width: action.visible ? 245 : 616; height: 76
+                    radius: 18; color: testBusy ? "#683641" : "#294355"
+                    Text { anchors.centerIn: parent; font.pixelSize: 25; color: "white"
+                        text: !testConfirmed ? "Atšaukti" : testBusy ? "Stabdyti" : hudTrial===4 && !testReported ? "Mačiau" : "Uždaryti" }
+                    MouseArea { anchors.fill: parent; onClicked: { if(testBusy) root.probe(31); else root.closeTest() } }
+                }
+                Rectangle {
+                    id: action; objectName: "testHudStart"; x: 295; y: 446; width: 353; height: 76; radius: 18
+                    visible: !testConfirmed || (hudTrial===4 && !testReported)
+                    color: testConfirmed ? "#265879" : "#196050"
+                    Text { anchors.centerIn: parent; font.pixelSize: 24; color: "white"; text: testConfirmed ? "Nemačiau · siųsti klaidą" : "Įjungta P · pradėti" }
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: {
+                            if(!root.testConfirmed) { root.testConfirmed=true; root.probe(30) }
+                            else if(hudTrial===4 && !root.testReported) { root.testReported=true; root.probe(32) }
+                        }
+                    }
                 }
             }
         }

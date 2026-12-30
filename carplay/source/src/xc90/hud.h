@@ -1,6 +1,15 @@
 #pragma once
 #include "guidance.h"
 namespace windshield {
+// Shared states of the parked, manually confirmed test. TestStarting and
+// TestLost are local to the front end. Never write a fake turn to guidance.
+enum Trial : unsigned {
+    TestIdle, TestRequested, TestPreparing, TestShown, TestDone, TestCanceled,
+    TestFailed, TestClearFailed, TestStopping, TestStarting, TestLost
+};
+inline bool trialActive(unsigned s) {
+    return (s>=TestRequested && s<=TestShown) || s==TestStopping;
+}
 enum Output : unsigned { Off, Armed, Rendering, Sent, Cleared, Unavailable, ClearFailed, Stopped, TimedOut };
 constexpr unsigned RenderMs=2800,RefreshMs=800,WindowMs=1500;
 // Only restart a silent discovery once per CarPlay session. The receiver
@@ -18,6 +27,47 @@ struct DiscoveryRetry {
         if(now-since<5000) return false;
         used=true;
         return true;
+    }
+};
+template<class Area> inline bool disconnected(const Area &a,unsigned now) {
+    const unsigned idle=__atomic_load_n(&a.hudIdle,__ATOMIC_ACQUIRE);
+    return idle && (int)(now-idle)<(int)WindowMs && !a.status.now;
+}
+// The test requires an explicit new confirmation. Never resume after a
+// missed heartbeat, a receiver restart, loss of focus or phone connection.
+struct TrialControl {
+    unsigned phase=TestIdle, began=0, last=0;
+    bool active() const { return trialActive(phase) || phase==TestStarting; }
+    void start(unsigned now) { phase=TestStarting; began=last=now; }
+    template<class Area> unsigned poll(Area &a,unsigned now,bool ready,bool visible) {
+        if(!active()) return phase;
+        unsigned s=__atomic_load_n(&a.hudTrial,__ATOMIC_ACQUIRE);
+        bool expired=now-began>=12000;
+        const bool interrupted=!visible || now-last>=WindowMs || a.status.now;
+        last=now;
+        if(phase==TestStarting) {
+            if(now-began>=8000) return phase=TestLost;
+            if(interrupted) return phase=TestCanceled;
+            if(!ready) return phase;
+            unsigned out=__atomic_load_n(&a.hudState,__ATOMIC_ACQUIRE);
+            if(trialActive(s) || a.stop || __atomic_load_n(&a.hudPermit,__ATOMIC_ACQUIRE))
+                return phase=TestCanceled;
+            if(out==ClearFailed) return phase=TestClearFailed;
+            if(out==Stopped) return phase=TestFailed;
+            __atomic_store_n(&a.hudTrialBeat,now,__ATOMIC_RELEASE);
+            __atomic_store_n(&a.hudTrial,(unsigned)TestRequested,__ATOMIC_RELEASE);
+            return phase=TestRequested;
+        }
+        if(!s) return phase=TestLost;
+        if(trialActive(s) && (interrupted || !ready || expired || phase==TestStopping)) {
+            while(trialActive(s) && s!=TestStopping) {
+                if(__atomic_compare_exchange_n(&a.hudTrial,&s,(unsigned)TestStopping,false,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE)){
+                    s=TestStopping; break;
+                }
+            }
+            if(expired && s==TestStopping) return phase=TestLost;
+        } else if(trialActive(s)) __atomic_store_n(&a.hudTrialBeat,now,__ATOMIC_RELEASE);
+        return phase=s ? s : (unsigned)TestLost;
     }
 };
 inline bool usable(unsigned reading) {

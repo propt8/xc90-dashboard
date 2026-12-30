@@ -8,7 +8,9 @@ static BOOL ReleaseMutex(HANDLE);
 static HANDLE CreateEventW(void*,BOOL,BOOL,const wchar_t*);
 static BOOL SetEvent(HANDLE);
 namespace shared {
-struct Data { unsigned hudPermit,hudState,hudBeat,guidance,guideAt; } data,*area=&data;
+struct Data { unsigned hudPermit,hudState,hudBeat,guidance,guideAt;
+    unsigned hudTrial=0,hudTrialBeat=0,stop=0,hudIdle=0;
+    struct { unsigned now=0; } status{}; } data,*area=&data;
 }
 #include "../src/xc90/hud_worker.h"
 using namespace windshield;
@@ -48,7 +50,7 @@ static BOOL SetEvent(HANDLE h) {
 void ihu_log(const wchar_t*,...){}
 static unsigned sample(unsigned meters,unsigned dir) {return meters<<8|dir<<4|guidance::Live;}
 static unsigned steps;
-static bool autoSession;
+static bool autoSession,parkedSession;
 void Sleep(DWORD n){
     timeMs+=n;
     if(n!=80){
@@ -56,6 +58,15 @@ void Sleep(DWORD n){
         return;
     }
     auto &a=shared::data;
+    if(parkedSession){
+        ++steps;
+        assert(!a.hudPermit && !a.guidance && !a.guideAt && steps<100);
+        a.hudIdle=a.hudTrialBeat=timeMs;
+        if(steps==1)a.hudTrial=TestRequested;
+        if(steps==39)assert(a.hudTrial==TestShown && sent.size()==2);
+        if(steps==80){assert(a.hudTrial==TestDone && sent.size()==3);quitting=1;}
+        return;
+    }
     a.hudBeat=timeMs;
     if(autoSession) {
         ++steps;
@@ -96,7 +107,75 @@ static void check_arrow(const Words &w,unsigned key,unsigned meters){
     }
     assert(at==w.size()-5);
 }
+static void trialTests(){
+    for(unsigned scenario=0;scenario<9;scenario++){
+        reset();
+        Driver<Channel> d;
+        ParkedTest test{};
+        shared::Data a{};
+        unsigned start=0xffffff00u;
+        a.hudTrial=TestRequested; a.hudTrialBeat=start; a.hudIdle=scenario==8?0:start;
+        if(scenario==1)a.status.now=1;
+        if(scenario==2)a.hudPermit=1;
+        if(scenario==3)absent=1;
+        assert(test.step(d,a,start));
+        assert(a.guidance==0 && !a.guideAt && a.hudPermit==(scenario==2?1u:0u));
+        if((scenario>=1 && scenario<=3) || scenario==8){
+            assert(a.hudTrial==(scenario==3?TestFailed:TestCanceled) && sent.empty() && !handles);
+            continue;
+        }
+        assert(sent.size()==1 && sent.front().at(72)==4 && a.hudTrial==TestPreparing);
+        if(scenario==4){
+            test.step(d,a,start+1600);
+            assert(a.hudTrial==TestCanceled && sent.size()==1 && !handles);
+            continue;
+        }
+        for(unsigned t=80;t<2800;t+=80)test.step(d,a,a.hudTrialBeat=a.hudIdle=start+t);
+        assert(sent.size()==1);
+        test.step(d,a,a.hudTrialBeat=a.hudIdle=start+2800);
+        assert(a.hudTrial==TestShown && sent.size()==2);
+        check_arrow(sent[1],sent[0][68],100);
+        for(unsigned t=2880;t<5800;t+=80){
+            if(scenario==5)a.hudTrial=TestStopping;
+            if(scenario==6)a.status.now=1;
+            if(scenario==7){mode=2;a.stop=1;}
+            test.step(d,a,a.hudTrialBeat=a.hudIdle=start+t);
+            if(scenario)break;
+            assert(a.hudTrial==TestShown);
+        }
+        if(!scenario)test.step(d,a,a.hudTrialBeat=a.hudIdle=start+5800);
+        if(scenario==7){
+            assert(a.hudTrial==TestClearFailed && d.state==ClearFailed);
+            mode=0;d.stop(Off);
+        } else assert(a.hudTrial==(scenario?TestCanceled:TestDone));
+        assert(!test.step(d,a,start+6000) && sent.size()==3 && !handles);
+        check_clear(sent[2]);
+    }
+    puts("PASS: parked HUD trial without phone, timeout, cancellation, connection, rejected output and cleanup");
+}
 int main(){
+    trialTests();reset();
+    TrialControl ctl{};
+    shared::Data sim{};
+    ctl.start(10);
+    assert(ctl.poll(sim,30,false,true)==TestStarting && !sim.hudTrial);
+    assert(ctl.poll(sim,60,true,true)==TestRequested && sim.hudTrialBeat==60);
+    sim.hudTrial=TestShown;
+    assert(ctl.poll(sim,70,true,false)==TestStopping && sim.hudTrial==TestStopping);
+    sim.hudTrial=TestCanceled;
+    assert(ctl.poll(sim,80,true,false)==TestCanceled);
+    ctl.start(200);
+    assert(ctl.poll(sim,8400,true,true)==TestLost && sim.hudTrial==TestCanceled);
+    ctl.start(9000);
+    sim.hudPermit=1;
+    assert(ctl.poll(sim,9010,true,true)==TestCanceled && sim.hudPermit==1);
+    sim.hudPermit=0;
+    ctl.start(9200);
+    assert(ctl.poll(sim,9210,true,true)==TestRequested);
+    assert(ctl.poll(sim,11000,true,true)==TestStopping && sim.hudTrialBeat==9210);
+    assert(ctl.poll(sim,23000,true,true)==TestLost);
+    assert(sim.hudTrial==TestStopping);
+    puts("PASS: cold start, stop, stale view, existing permit and unresponsive receiver");
     const unsigned left=sample(400,12);
     Driver<Channel> wait;
     assert(wait.tick(1,true,1,guidance::Waiting,0)==Armed);
@@ -165,6 +244,11 @@ int main(){
     assert(sent.size()==6 && !handles);
     check_arrow(sent.at(1),sent.at(0)[68],400);check_clear(sent.at(2));
     check_arrow(sent.at(4),sent.at(3)[68],50);check_clear(sent.at(5));
+    reset();steps=0;quitting=0;autoSession=false;parkedSession=true;
+    shared::data={};
+    run(nullptr);
+    assert(sent.size()==3 && !handles && shared::data.hudTrial==TestDone);
+    check_arrow(sent.at(1),sent.at(0)[68],100);check_clear(sent.at(2));
     shared::Data a{0,Off,100,left,100};
     automatic(a,false,true,100); assert(!a.hudPermit);
     automatic(a,true,true,4100); assert(!a.hudPermit);

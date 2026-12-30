@@ -99,7 +99,7 @@ static int work(bool byRadio) {
       DeleteFileW(file); }
     ihu_log_to_file(file);
     begun=GetTickCount();
-    ihu_log(L"[receiver] XC90 CarPlay 1.0.13-xc90.16%s, %u s after the radio",byRadio ? L", started by the radio" : L"",begun/1000);
+    ihu_log(L"[receiver] XC90 CarPlay 1.0.13-xc90.17%s, %u s after the radio",byRadio ? L", started by the radio" : L"",begun/1000);
     if(byRadio) ihu_log(L"[service] %u words, %s; its window was seen to open before: %u",(unsigned)service::argc,service::state==1 ? L"reported to the radio" : service::state ? L"NOT reported" : L"the radio's Qt does not come back",(unsigned)boot::proof);
     const bool old=boot::update();
     unsigned looked=begun,nowAt=0;
@@ -150,6 +150,10 @@ static int work(bool byRadio) {
             session::step(status.now ? 10 : 100);
             const unsigned t=GetTickCount();
             finder::joined=session::lines[0].line!=sock::None || session::lines[1].line!=sock::None || session::lines[2].line!=sock::None;
+            // Status.phone and .joined retain history after unplugging. Publish
+            // only a current, fully disconnected receiver for a parked test.
+            __atomic_store_n(&shared::area->hudIdle,
+                !finder::joined && !status.now && !sock::four ? (t|1u) : 0u,__ATOMIC_RELEASE);
             if(sock::four) { const unsigned far=shared::area->blue.step; status.shown=far>=2; status.phone=far>=3; status.asked=status.joined ? 200 : 0; }
             quiet::wanted=finder::joined || status.now; quiet::shown=status.now; quiet::here=finder::stage || finder::joined || status.now;
             present::wanted=status.now; present::source=(quiet::source&255)==route::CarPlay; present::music=shared::area->sound[0].on && shared::area->sound[0].kind==1;
@@ -167,6 +171,7 @@ static int work(bool byRadio) {
             status.decoded=dim::received; status.decoder=0; status.drawn=dim::drawn; status.display=dim::code;
             shared::area->status=status;
         }
+        __atomic_store_n(&shared::area->hudIdle,0u,__ATOMIC_RELEASE);
         if(!leave) ihu_log(L"[receiver] stopped by the app");
         finder::stop=call::stop=1; route::over=1; quiet::shown=0; wheel::over=present::over=1;
         session::finish();

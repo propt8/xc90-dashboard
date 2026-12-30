@@ -200,6 +200,24 @@ public:
   xc90::Journey journey{};
   xc90::HudLog hudErrors{};
   windshield::DiscoveryRetry discoveryRetry{};
+  windshield::TrialControl trial{};
+  bool trialReported=false;
+  void pollTrial(bool cancel=false) {
+    if(!trial.active()) return;
+    const unsigned before=trial.phase, now=GetTickCount();
+    if(!shared::area || (running>1 && before==windshield::TestStarting)) trial.phase=windshield::TestLost;
+    else {
+      auto &a=*shared::area;
+      const bool ready=running==1 && a.status.magic==check::Magic && a.status.step>=check::StepWait &&
+                       a.status.step<check::StepLive && now-changedAt<2000 && windshield::disconnected(a,now);
+      trial.poll(a,now,ready,!cancel && shown && last.state==FULL && !whole.moving &&
+                 !watching.get() && blue!=1 && !a.status.now);
+    }
+    if(before==trial.phase) return;
+    if(trial.phase==windshield::TestFailed || trial.phase==windshield::TestClearFailed ||
+       trial.phase==windshield::TestLost) hudErrors.trial(trial.phase,now-trial.began);
+    set("hudTrial",trial.phase);
+  }
   void trackJourney() {
     if(!shared::area || running!=1 || !shared::area->status.now) {
       if(journey.active) {
@@ -232,6 +250,14 @@ public:
                                  journey.active ? GetTickCount()-journey.start : 0,on,0,0);
     set("autoHudError",!saved ? (on?1:2) : failed?3:0);
   }
+  void sendHudReports() {
+    hudErrors.send();
+    if(lastHudSync!=hudErrors.status()) {
+      lastHudSync=hudErrors.status();
+      set("hudDeliveryError",lastHudSync==hook::FAILED ? hook::hudLog.error : 0);
+      set("hudSync",lastHudSync);
+    }
+  }
   void tripTick(bool on) {
     const bool wasAuto=autoHud.enabled;
     const unsigned state=shared::area ? __atomic_load_n(&shared::area->hudState,__ATOMIC_ACQUIRE) : 0;
@@ -243,9 +269,9 @@ public:
       if(shared::area) windshield::automatic(*shared::area,autoHud.enabled,false,0);
       if(stats.active) { set("hudReading",0); set("hudOutput",0); stats.end(); }
       // A clear can fail just after the view is hidden.
-      if(state==windshield::ClearFailed)
+      if(state==windshield::ClearFailed && trial.phase!=windshield::TestClearFailed)
           hudErrors.record(xc90::HudLog::ClearFailed,journey.active ? GetTickCount()-journey.start : 0,wasAuto,0,state);
-      hudErrors.send();
+      sendHudReports();
       xc90::display.close();
       return;
     }
@@ -257,7 +283,8 @@ public:
     auto &a=*shared::area;
     const unsigned beat=GetTickCount();
     __atomic_store_n(&a.hudBeat,beat,__ATOMIC_RELEASE);
-    windshield::automatic(a,autoHud.enabled,true,beat);
+    if(!trial.active() && !windshield::trialActive(__atomic_load_n(&a.hudTrial,__ATOMIC_ACQUIRE)))
+        windshield::automatic(a,autoHud.enabled,true,beat);
     hudErrors.observe(guide,state,wasAuto,beat-journey.start);
     if(discoveryRetry.due(beat,autoHud.enabled,guide)) {
       unsigned idle=0;
@@ -280,12 +307,7 @@ public:
       set("musicActive",shared::area->sound[0].on && shared::area->sound[0].kind==1);
     }
     stats.send();
-    hudErrors.send();
-    if(lastHudSync!=hudErrors.status()) {
-      lastHudSync=hudErrors.status();
-      set("hudDeliveryError",lastHudSync==hook::FAILED ? hook::hudLog.error : 0);
-      set("hudSync",lastHudSync);
-    }
+    sendHudReports();
     int next=stats.submitted ? hook::tripLog.state : 0;
     if(next!=lastSync || stats.reported()!=lastCount) {
       lastSync=next; lastCount=stats.reported();
@@ -325,6 +347,7 @@ public:
     if(across!=touchWide) { touchWide=across; hw::across.put(across); set("touchWide",across); }
     if(shown && (on && tile)!=(hw::tile.get()!=0)) position(on && tile);
     if(on!=(watching.get()!=0)) { watching.put(on); hw::motion.takes.put(on); set("playing",on); if(!on) view->as<QQuickWindow>()->update(); ihu_log(on ? L"[host] CarPlay on the screen" : L"[host] CarPlay off the screen, %u pictures drawn",hw::motion.drawn.get()); }
+    pollTrial();
     trackJourney();
     tripTick(on && !tile);
     if(on && hw::motion.ready.get()) view->as<QQuickWindow>()->update();
@@ -366,6 +389,27 @@ public:
   }
   void showLibraries() { set("libraryDone",(int)libraries::done); set("libraryCount",(int)libraries::count); set("libraryKept",(int)libraries::kept); set("libraryCopying",(int)libraries::copying); set("libraries",(int)libraries::state); }
   void onProbe(int what) {
+    if(what==30) {
+      if(trial.active()) return;
+      trialReported=false;
+      trial.start(GetTickCount());
+      set("hudTrial",trial.phase);
+      if(!shared::area || !shown || last.state!=FULL || whole.moving || watching.get() ||
+         blue==1 || libraries::state==libraries::Working || (running==1 && shared::area->status.now)) {
+        pollTrial(true); return;
+      }
+      if(running!=1) onProbe(1);
+      pollTrial();
+      return;
+    }
+    if(what==31) { pollTrial(true); return; }
+    if(what==32) {
+      if(trial.phase==windshield::TestDone && !trialReported) {
+        trialReported=true;
+        hudErrors.trial(trial.phase,GetTickCount()-trial.began);
+      }
+      return;
+    }
     if(what==22 || what==23 || (what==21 && autoHud.enabled)) {
       if(what==22 && shared::area &&
          windshield::fault(__atomic_load_n(&shared::area->hudState,__ATOMIC_ACQUIRE))) {

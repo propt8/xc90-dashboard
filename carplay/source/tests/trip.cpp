@@ -139,6 +139,12 @@ int main(){
     hud.blank(silent,0,true,280000); flush();
     assert(hud.status()==hook::SENT);
     assert(requests.back().find("\"reason\":1,\"iap_stream\":0,\"iap_reply\":1")!=std::string::npos);
+    hud.trial(windshield::TestFailed,5020);flush();
+    assert(requests.back().find("test_failed")!=std::string::npos);
+    hud.trial(windshield::TestClearFailed,6100);flush();
+    assert(requests.back().find("test_clear_failed")!=std::string::npos);
+    hud.trial(windshield::TestDone,7000);flush(); // driver's explicit blank report
+    assert(requests.back().find("test_blank")!=std::string::npos);
     puts("PASS: HUD faults, deduplication, privacy, interleaving and bounded retry");
     puts("PASS: missing sources, automatic first + 12 + change, rollover, session reset");
 }

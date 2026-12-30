@@ -234,6 +234,43 @@ update(playing=0, now=0)
 assert not item('tripStrip').isVisible() and not item('tripDetails').isVisible()
 update(page=1)
 assert item("autoHudSetting").isVisible()
+def tap(name):
+    obj=item(name)
+    assert obj.isVisible(),name
+    pt=obj.mapToItem(root,QPointF(obj.width()/2,obj.height()/2))
+    click(round(pt.x()),round(pt.y()))
+calls.clear()
+snap("hud-settings68.png")
+tap("testHudButton")
+snap("hud-confirm68.png")
+assert item("trialInstructions").height()<=215
+assert item("testHudDialog").isVisible() and not calls
+tap("testHudCancel")
+assert not item("testHudDialog").isVisible() and not calls
+tap("testHudButton")
+tap("testHudStart")
+assert calls==[30],calls
+update(hudTrial=2)
+tap("testHudCancel")
+assert calls==[30,31]
+update(hudTrial=4)
+snap("test-hud-result.png")
+tap("testHudStart")
+assert calls==[30,31,32] and not item("testHudStart").isVisible()
+tap("testHudCancel")
+tap("testHudButton")
+tap("testHudStart")
+update(hudTrial=3)
+update(now=1)
+assert calls[-2:]==[30,31] and not item("testHudDialog").isVisible()
+update(now=0,page=1)
+update(hudTrial=0)
+tap("testHudButton")
+update(full=0)
+assert not item("testHudDialog").isVisible()
+update(full=1)
+assert not item("testHudDialog").isVisible()
+
 calls.clear()
 click(648,500)
 assert item('autoHudDialog').isVisible()

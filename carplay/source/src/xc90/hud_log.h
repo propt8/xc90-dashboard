@@ -8,7 +8,7 @@ namespace xc90 {
 struct HudLog {
     enum Code : unsigned {
         H01=1, H08=8, NoChannel, Incomplete, Unsupported, Expired,
-        NoResponse, ClearFailed, Stopped, TimedOut, SaveFailed, DeleteFailed, Waiting, Blank, Count
+        NoResponse, ClearFailed, Stopped, TimedOut, SaveFailed, DeleteFailed, Waiting, Blank, TestFailed, TestClearFailed, TestLost, TestBlank, Count
     };
     struct Event {
         unsigned code,ms,automatic,guide,output,transport,reason;
@@ -32,6 +32,15 @@ struct HudLog {
         const unsigned issue=(reading&15)==guidance::Invalid ? reading>>8 : 0;
         seen&=~(1u<<Blank);
         record(Blank,ms,automatic,reading,output,issue==H01 ? (reading>>4)&15 : 0,issue<=H08?issue:0);
+    }
+    // TestDone is reported only when the user explicitly says the glass was blank.
+    void trial(unsigned phase,unsigned ms) {
+        unsigned code=phase==windshield::TestFailed ? TestFailed :
+                      phase==windshield::TestClearFailed ? TestClearFailed :
+                      phase==windshield::TestLost ? TestLost : TestBlank;
+        seen&=~(1u<<code);
+        record(code,ms,false,0,phase==windshield::TestDone ? windshield::Cleared :
+               phase==windshield::TestClearFailed ? windshield::ClearFailed : windshield::Unavailable);
     }
     void observe(unsigned reading,unsigned output,bool automatic,unsigned ms) {
         const unsigned guide=reading&15;
@@ -60,7 +69,8 @@ struct HudLog {
         static const char *const names[]={
             "", "H01","H02","H03","H04","H05","H06","H07","H08",
             "no_iap2","incomplete","unsupported","expired","no_response",
-            "clear_failed","stopped","timed_out","save_failed","delete_failed","waiting","blank"
+            "clear_failed","stopped","timed_out","save_failed","delete_failed","waiting","blank",
+            "test_failed","test_clear_failed","test_lost","test_blank"
         };
         static_assert(sizeof names/sizeof names[0]==Count,"HUD codes");
         const Event e=queue[head];
