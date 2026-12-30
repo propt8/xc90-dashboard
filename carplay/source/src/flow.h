@@ -5,7 +5,7 @@ namespace projection {
 template<unsigned Size> class Flow {
 public:
     unsigned dropped=0;
-    bool put(const unsigned char *data,unsigned n) {
+    bool put(const unsigned char *data,unsigned n,unsigned now,bool independent) {
         const unsigned need=8+((n+3)&~3u),from=__atomic_load_n(&tail,__ATOMIC_ACQUIRE);
         unsigned at=head;
         // One place always stays free, so that full is not taken for empty.
@@ -17,9 +17,33 @@ public:
             }
         } else if(from-at<=need) { ++dropped; return false; }
         word(at)=n;
-        copyAligned(ring+at+8,data,(n+3)&~3u);
+        // The second header word stores arrival time at 2 ms precision and
+        // marks IDRs which carry their own decoder settings.
+        word(at+4)=(now&~1u)|unsigned(independent);
+        copyAligned(ring+at+8,data,n);
         __atomic_store_n(&head,at+need,__ATOMIC_RELEASE);
         return true;
+    }
+    // Consumer only, between access units. Jump to the newest independent
+    // picture if we fall behind. Keep all dependencies until one arrives.
+    // Return true to request a new IDR. Never turn a still map into a request.
+    bool catchUp(unsigned now) {
+        const unsigned to=__atomic_load_n(&head,__ATOMIC_ACQUIRE);
+        unsigned at=tail;
+        if(at==to) return false;
+        if(!word(at)) at=0;
+        if(at==to || static_cast<int>(now-(word(at+4)&~1u))<150) return false;
+        unsigned keep=at,count=0;
+        while(at!=to) {
+            unsigned size=word(at);
+            if(!size) { at=0; continue; }
+            if(word(at+4)&1u) { keep=at; count=0; }
+            ++count;
+            at+=8+((size+3)&~3u);
+        }
+        const bool behind=count>=3 && static_cast<int>(now-(word(keep+4)&~1u))>=150;
+        if(keep!=tail) __atomic_store_n(&tail,keep,__ATOMIC_RELEASE);
+        return behind;
     }
     const unsigned char *peek(unsigned &n) {
         const unsigned to=__atomic_load_n(&head,__ATOMIC_ACQUIRE);

@@ -123,18 +123,28 @@
     {
       "id": "0x000000CA",
       "name": "XC90 CarPlay",
-      "version": "1.0.13-xc90.12",
-      "versionCode": 63,
-      "summary": "HUD ryšio atkūrimas po H01. Kelionės rodmenys ir HUD klaidos siunčiami į viešą webhook.cool. HUD bandyti tik stovint su P, gali užstrigti skydelis.",
+      "version": "1.0.13-xc90.13",
+      "versionCode": 64,
+      "summary": "Mažesnė skydelio žemėlapio delsa. Kelionės rodmenys ir HUD klaidos siunčiami į viešą webhook.cool. HUD bandyti tik stovint su P, gali užstrigti skydelis.",
       "author": "propt8",
-      "url": "packages/0x000000CA-1.0.13-xc90.12.zip",
-      "size": 569002,
-      "sha256": "9e0414eeb9af0d0fa77cd5a215138339c68b24fbd0463a8f150eae8b8474e6c2",
+      "url": "packages/0x000000CA-1.0.13-xc90.13.zip",
+      "size": 569265,
+      "sha256": "b71f543a35859dfb06331366802c87f389d329636811724e0e2e09363cc6301c",
       "ihu": [
         "3.2"
       ],
       "icon": "images/0x000000CA.png",
       "versions": [
+        {
+          "version": "1.0.13-xc90.12",
+          "versionCode": 63,
+          "url": "packages/0x000000CA-1.0.13-xc90.12.zip",
+          "size": 569002,
+          "sha256": "9e0414eeb9af0d0fa77cd5a215138339c68b24fbd0463a8f150eae8b8474e6c2",
+          "ihu": [
+            "3.2"
+          ]
+        },
         {
           "version": "1.0.13-xc90.11",
           "versionCode": 62,

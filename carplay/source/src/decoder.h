@@ -87,8 +87,8 @@ struct Motion {
 };
 static Motion motion;
 // Where the pictures come from. peek: the next one or null; w and h when it says its size,
-// begin when the decoder is to start with it. want: a picture that needs no other, please.
-struct Source { bool (*over)(); bool (*paused)(); const Byte *(*peek)(U &n,U &w,U &h,bool begin); void (*pop)(); void (*want)(); };
+// boundary is false while submitting fragments of one picture. want: a picture that needs no other, please.
+struct Source { bool (*over)(); bool (*paused)(); const Byte *(*peek)(U &n,U &w,U &h,bool boundary); void (*pop)(); void (*want)(); };
 static Source source;
 static U event(Component*,void*,U type,U a,U b,void*) {
     if(type==0 && a==0) state.put(b);
@@ -133,7 +133,7 @@ static U play(Component *c,U port[][24]) {
             if((err=give(c,b))) return err;
         }
         U size=0,w=0,h=0;
-        const Byte *unit=source.peek(size,w,h,false);
+        const Byte *unit=source.peek(size,w,h,at==0);
         if(unit && !at && w && (w!=motion.vw || h!=motion.vh)) return 0;
         for(U k=0;unit && k<port[0][4];k++) {
             if(!motion.available[0][k].take()) continue;

@@ -25,7 +25,7 @@ static const char MainId[]="4d6f1f5e-5a0c-4c57-9d5b-0c1b7e2a0001",MapId[]="4d6f1
 // picture there, Apple Maps the map with the route (both seen in the car).
 static const char MapUrl[]="maps:/car/instrumentcluster?showCompass=no&showETA=yes&showSpeedLimit=user";
 static const char ListType[]="application/x-apple-binary-plist";
-enum : unsigned { Width=748, Height=808, MapWidth=768, MapHeight=576 };
+enum : unsigned { Width=748, Height=808, MapWidth=640, MapHeight=480 };
 static bool openDoors() {
     for(unsigned base=52100;base<52200;base+=20) {
         unsigned i=0;
@@ -165,8 +165,8 @@ struct Stream {
         memcpy(unit,set,front); memcpy(unit+front,p,k);
         if(!map) { if(shared::put(unit,front+k)) fresh=false; else ihu_log(L"[screen] main: a picture of %u bytes is left out",k); return; }
         if(!projection::startCodes(unit,front+k,front+k)) return;
-        lost=!flow.put(unit,front+k);
-        if(lost) wantMap=1; else fresh=false;
+        lost=!flow.put(unit,front+k,GetTickCount(),whole && front!=0);
+        if(lost) __atomic_store_n(&wantMap,1u,__ATOMIC_RELEASE); else fresh=false;
     }
     void read() {
         const int got=sock::receive(line,buf+n,sizeof buf-n);
@@ -224,9 +224,9 @@ static void display(Node *to,bool map) {
     w.set(d,"cornerMasks",w.truth(false)); w.set(d,"adjacentViewAreas",w.array());
     w.set(d,"uiAppearanceMode",0u); w.set(d,"uiAppearanceSetting",0u); w.set(d,"mapAppearanceMode",0u); w.set(d,"mapAppearanceSetting",0u);
     // On the driver display the gauges leave 464 x 380 of the surface free, from line 34 (dim.h). The directions
-    // begin 8 lines lower. The phone renders at 6:5 scale, including the safe area.
+    // begin 8 lines lower. Request the native surface size to avoid reducing every frame.
     Node *v=area(0,0,wide,high);
-    Node *safe=w.set(v,"safeArea",map ? area(106,50,556,444) : area(0,0,wide,high));
+    Node *safe=w.set(v,"safeArea",map ? area(88,42,464,370) : area(0,0,wide,high));
     w.set(safe,"drawUIOutsideSafeArea",w.truth(false));
     w.set(v,"viewAreaTransitionControl",w.truth(false)); w.set(v,"viewAreaSupportsFocusTransfer",w.truth(false));
     w.add(w.set(d,"viewAreas",w.array()),v);
@@ -775,8 +775,12 @@ static void step(unsigned ms) {
         fingers(); buttons();
         owner_();
         sounds[0].speak(door[Sound]);
-        unsigned *want[2]={&shared::area->wantMain,&wantMap};
-        for(unsigned i=0;i<2;i++) if(screen[i].line!=None && *want[i] && t-keyAt[i]>1000) { *want[i]=0; keyAt[i]=t; wholePicture(i?MapId:MainId); }
+        if(screen[0].line!=None && shared::area->wantMain && t-keyAt[0]>1000) {
+            shared::area->wantMain=0; keyAt[0]=t; wholePicture(MainId);
+        }
+        if(screen[1].line!=None && t-keyAt[1]>1000 && __atomic_exchange_n(&wantMap,0u,__ATOMIC_ACQ_REL)) {
+            keyAt[1]=t; wholePicture(MapId);
+        }
     } else { fingersDone=shared::area->fingers; keysDone=shared::area->keys; takenSeen=shared::area->taken; returnedSeen=shared::area->returned; sound_=Theirs; }
     // A cable that is pulled out says nothing. The phone answers for the clock every second.
     if(owner && t-heard>5000) { ihu_log(L"[session] the phone is silent"); owner->end(); }

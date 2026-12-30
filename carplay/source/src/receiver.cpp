@@ -68,14 +68,15 @@ static bool selfTest() {
 static volatile unsigned over;
 static bool mapOver() { return over; }
 static bool mapPaused() { return false; }
-static const u8 *mapPeek(unsigned &n,unsigned &w,unsigned &h,bool) {
+static void mapWant() { __atomic_store_n(&session::wantMap,1u,__ATOMIC_RELEASE); }
+static const u8 *mapPeek(unsigned &n,unsigned &w,unsigned &h,bool boundary) {
+    if(boundary && session::flow.catchUp(GetTickCount())) mapWant();
     const u8 *p=session::flow.peek(n);
     if(!p) return 0;
     if(projection::inspect(p,n).mask&projection::NalSps) { const auto s=projection::pictureSize(p,n); w=(unsigned)s.w; h=(unsigned)s.h; }
     return p;
 }
 static void mapPop() { session::flow.pop(); }
-static void mapWant() { session::wantMap=1; }
 static bool leave;                                        // an update of this app waits
 static unsigned openWall() {
     unsigned e=wall::open();
@@ -111,7 +112,7 @@ static int work(bool byRadio) {
       DeleteFileW(file); }
     ihu_log_to_file(file);
     begun=GetTickCount();
-    ihu_log(L"[receiver] XC90 CarPlay 1.0.13-xc90.12%s, %u s after the radio",byRadio ? L", started by the radio" : L"",begun/1000);
+    ihu_log(L"[receiver] XC90 CarPlay 1.0.13-xc90.13%s, %u s after the radio",byRadio ? L", started by the radio" : L"",begun/1000);
     if(byRadio) ihu_log(L"[service] %u words, %s; its window was seen to open before: %u",(unsigned)service::argc,service::state==1 ? L"reported to the radio" : service::state ? L"NOT reported" : L"the radio's Qt does not come back",(unsigned)boot::proof);
     const bool old=boot::update();
     unsigned looked=begun,nowAt=0;

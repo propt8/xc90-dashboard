@@ -1,6 +1,7 @@
 // src/decoder.h against a pretended decoder: pictures in, pictures out, a slow screen, another size, a pause.
 #include <ihu/ihu.h>
 #include "../src/decoder.h"
+#include "../src/flow.h"
 #include <deque>
 using namespace hw;
 DWORD GetTickCount() { static const auto z=std::chrono::steady_clock::now(); return 1000+(DWORD)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-z).count(); }
@@ -26,7 +27,8 @@ void *GetProcAddressW(HANDLE,const wchar_t *n) { std::wstring s=n; return s==L"O
 // ---- the source
 struct Unit { std::vector<Byte> d; U w,h; }; static std::deque<Unit> q; static std::mutex qm; static std::atomic<bool> stop{false},pause_{false}; static std::atomic<int> wants;
 static bool s_over() { return stop; } static bool s_pause() { return pause_; } static void s_want() { ++wants; }
-static const Byte *s_peek(U &n,U &w,U &h,bool) { std::lock_guard<std::mutex> l(qm); if(q.empty()) return 0; n=(U)q.front().d.size(); w=q.front().w; h=q.front().h; return q.front().d.data(); }
+static bool partial=false;
+static const Byte *s_peek(U &n,U &w,U &h,bool boundary) { if(!boundary) partial=true; std::lock_guard<std::mutex> l(qm); if(q.empty()) return 0; n=(U)q.front().d.size(); w=q.front().w; h=q.front().h; return q.front().d.data(); }
 static void s_pop() { std::lock_guard<std::mutex> l(qm); q.pop_front(); }
 static void put(Byte n,U size,U w=0,U h=0) { std::lock_guard<std::mutex> l(qm); q.push_back({std::vector<Byte>(size,n),w,h}); }
 static std::atomic<int> shown{-1},count; static std::atomic<U> shownW,delay{1};
@@ -47,9 +49,37 @@ static void checkCluster() {
         for(U i=w*h;i<w*h*3/2;i+=2) assert(p[i]==95 && p[i+1]==160);
     };
     assert(motion.copy(&f,800,592));
+    motion.ready.put(0);
+    for(unsigned y=100;y<120;y++) memset(src+y*800,215,640);
+    motion.vw=640; motion.vh=480;
+    assert(!motion.compact() && motion.copy(&f,800,592));
     motion.ready.put(0); previewFrame=nullptr;
 }
+static void checkMapQueue() {
+    projection::Flow<128> q{};
+    U n=0;
+    auto put=[&](U value,U time,bool independent=false) {
+        alignas(4) Byte frame[8]={(Byte)value};
+        assert(q.put(frame,sizeof frame,time,independent));
+    };
+    auto first=[&](){ const auto p=q.peek(n); assert(p && n==8); return *p; };
+    put(1,0,true); put(2,32); put(3,64,true);
+    assert(!q.catchUp(0xfffffffe) && first()==1); // producer advanced after sampling now
+    assert(!q.catchUp(100) && first()==1); // keep smooth playback
+    put(4,96); put(5,128,true); put(6,160);
+    assert(!q.catchUp(180) && first()==5); // newest complete restart point
+    q.pop(); assert(first()==6);
+    put(7,194); put(8,230); put(9,280);
+    assert(q.catchUp(400) && first()==6); // ask, never drop dependent frames
+    put(10,412,true);
+    assert(!q.catchUp(420) && first()==10); // key frame after ring wrap
+    q.pop(); assert(!q.peek(n) && !q.catchUp(600));
+    put(11,0xffffffb0); put(12,40,true);
+    assert(!q.catchUp(120) && first()==12); // tick rollover
+    assert(!q.catchUp(800) && first()==12); // an idle map is not a backlog
+}
 int main() {
+    checkMapQueue();
     checkCluster();
     source={s_over,s_pause,s_peek,s_pop,s_want}; motion.takes.put(1);
     std::thread e(engine),s(screen),d([]{ run(0); });
@@ -60,5 +90,5 @@ int main() {
     pause_=true; Sleep(120); assert(closed==2 && !buffers); pause_=false; put(92,30); put(93,77,748,856); until(93); assert(opened==3);
     fault.put(5); Sleep(400); put(94,77,748,856); until(94); assert(opened==4 && !ended.get());              // it goes on after an error
     put(95,77,2000,856); Sleep(100); fault.put(5); Sleep(600);
-    stop=true; d.join(); alive=false; e.join(); s.join(); assert(!buffers && opened==closed); puts("OK");
+    stop=true; d.join(); alive=false; e.join(); s.join(); assert(partial && !buffers && opened==closed); puts("OK");
 }
