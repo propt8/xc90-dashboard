@@ -18,7 +18,15 @@ Item {
     property string syncLabel: host.tripSync===3 ? "Išsiųsta" : host.tripSync===4 ? "Neišsiųsta" :
                                host.tripSync===5 ? "Kartojama" : host.tripSync===0 ? "Laukiama" : "Siunčiama"
     property var values: [host.fuelTenths, host.useTenths, host.regenTenths]
-    property bool useRange: host.fuelTenths<0 && host.tripRange>=0
+    property var tripIcons: ["fuel.png", "clock.png", "road.png"]
+    property string elapsed: duration(host.tripSeconds)
+    property string travelled: host.tripMetres<0 ? "—" : (host.tripMetres/1000).toFixed(1).replace(".",",")
+    function two(n) { return (n<10 ? "0" : "") + n }
+    function duration(n) {
+        if(n<0) return "—"
+        var h=Math.floor(n/3600)
+        return (h ? h+":" : "")+two(Math.floor(n/60)%60)+":"+two(n%60)
+    }
     property var units: ["l/100 km", "kWh/100 km", "kWh"]
     property var icons: ["fuel.png", "power.png", "regen.png"]
     property var labels: ["Kuro sąnaudos", "Elektros sąnaudos", "Rekuperacija"]
@@ -56,25 +64,26 @@ Item {
             Repeater {
                 model: 3
                 delegate: Item {
-                    x: [0,240,516][index]; width: [240,276,190][index]; height: row.height
+                    x: [0,256,488][index]; width: [256,232,218][index]; height: row.height
                     Rectangle {
                         visible: index!==0; width: 1; height: 23
                         anchors.verticalCenter: parent.verticalCenter; color: "#64707b"
                     }
                     Row {
                         anchors.centerIn: parent; spacing: 10
-                        Image { width: 28; height: 28; anchors.verticalCenter: parent.verticalCenter; source: panel.icons[index]; smooth: true }
+                        Image { width: 28; height: 28; anchors.verticalCenter: parent.verticalCenter; source: panel.tripIcons[index]; smooth: true }
                         Text {
                             id: value
                             objectName: "value"+index
-                            font.pixelSize: panel.useRange && index===0 ? 23 : 26; font.bold: true
+                            font.pixelSize: index===0 ? 23 : 26; font.bold: true
                             color: index===2 ? "#78efad" : "#f4f7fa"
-                            text: index===0 && panel.useRange ? "Liko "+host.tripRange : panel.number(index)
+                            text: index===0 ? (host.tripRange<0 ? "—" : "Liko "+host.tripRange) :
+                                  index===1 ? panel.elapsed : panel.travelled
                         }
                         Text {
                             anchors.baseline: value.baseline; color: "#d2dbe2"
                             objectName: "unit"+index
-                            text: index===0 && panel.useRange ? (host.rangeMiles ? "mi" : "km") : panel.units[index]
+                            text: index===0 ? (host.rangeMiles ? "mi" : "km") : index===1 ? "" : "km"
                             font.pixelSize: 18
                         }
                     }

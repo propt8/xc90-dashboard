@@ -30,20 +30,24 @@ struct Location {
         if(active) gps_stop();
         *this=Location{};
     }
-    void sample() {
+    bool sample(int *lon=nullptr,int *lat=nullptr) {
         if(!asked || (!active && GetTickCount()-attempt>=15000)) {
             asked=true; attempt=GetTickCount(); active=gps_start()!=0;
         }
-        if(!active) { state=-1; return; }
+        if(!active) { state=-1; return false; }
         int x=0,y=0;
         unsigned n=gps_read(&x,&y);
         if(n && n!=seen && (x || y)) {
             seen=n; last=GetTickCount(); place=nearest(x,y);
             state=place?1:2;
+            if(lon) *lon=x;
+            if(lat) *lat=y;
+            return true;
         } else if(GetTickCount()-(seen?last:attempt)>60000) {
             // Recover from a subscription accepted before positioning was ready.
             stop();
         }
+        return false;
     }
 };
 }

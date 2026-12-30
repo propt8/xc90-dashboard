@@ -7,6 +7,7 @@
  * the drawing. */
 #include "qt51.h"
 #include "xc90/trip.h"
+#include "xc90/journey.h"
 #include "xc90/collector.h"
 #include "xc90/weather.h"
 #include "xc90/aps_fuel.h"
@@ -197,6 +198,24 @@ public:
   // The picture of the middle screen: on the whole screen only. It is drawn over everything, also over the tile's button.
   xc90::Collector stats{};
   weather::Location location{};
+  xc90::Journey journey{};
+  void trackJourney() {
+    if(!shared::area || running!=1 || !shared::area->status.now) {
+      if(journey.active) {
+        location.stop();
+        journey=xc90::Journey{};
+        set("tripSeconds",-1);
+        set("tripMetres",-1);
+      }
+      return;
+    }
+    const unsigned now=GetTickCount();
+    if(!journey.due(shared::area->status.session,now)) return;
+    int x,y;
+    if(location.sample(&x,&y)) journey.fix(x,y,now);
+    set("tripSeconds",journey.seconds(now));
+    set("tripMetres",journey.metres(now));
+  }
   windshield::Preference autoHud{};
   void changeAutoHud(bool on,bool failed=false) {
     if(!on && shared::area && !failed)
@@ -231,7 +250,7 @@ public:
     }
     if(!on) {
       if(shared::area) windshield::automatic(*shared::area,autoHud.enabled,false,0);
-      if(stats.active) { set("hudReading",0); set("hudOutput",0); stats.end(); location.stop(); set("locationState",0); }
+      if(stats.active) { set("hudReading",0); set("hudOutput",0); stats.end(); set("locationState",0); }
       xc90::display.close();
       return;
     }
@@ -251,7 +270,6 @@ public:
     set("hudReading",(int)guide);
     if(!stats.active) stats.begin();
     if(stats.due()) {
-      location.sample();
       set("weatherError",weather::requested==location.place ? weather::error : 0);
       set("locationState",location.state==1 && weather::loaded!=location.place ? 3 : location.state);
       trip::Record r{};
@@ -262,7 +280,6 @@ public:
       set("apsCurrent",stats.current);
       set("apsMean",stats.mean);
       set("apsUnit",stats.unit);
-      set("visibleSeconds",(int)((GetTickCount()-testlog::start)/1000));
       set("musicActive",shared::area->sound[0].on && shared::area->sound[0].kind==1);
     }
     stats.send();
@@ -278,6 +295,7 @@ public:
   void watch() {
     const bool on=shared::area && running==1 && shown && last.state==FULL && shared::area->status.now && !hw::ended.get() && !hw::broken.get();
     if(on!=(watching.get()!=0)) { watching.put(on); hw::motion.takes.put(on); set("playing",on); if(!on) view->as<QQuickWindow>()->update(); ihu_log(on ? L"[host] CarPlay on the screen" : L"[host] CarPlay off the screen, %u pictures drawn",hw::motion.drawn.get()); }
+    trackJourney();
     tripTick(on);
     if(on) {
       const unsigned expire=hw::mapExpiry.get();

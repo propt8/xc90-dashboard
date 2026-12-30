@@ -7,6 +7,8 @@ DWORD GetFileAttributesW(const wchar_t*){return INVALID_FILE_ATTRIBUTES;}
 #include "../src/xc90/collector.h"
 #include "../src/xc90/weather.h"
 #include "../src/xc90/preview.h"
+#include "../src/xc90/journey.h"
+#include "../src/xc90/map_watch.h"
 static int x=0,y=0;
 static unsigned fixes=0;
 static bool registered=false;
@@ -26,10 +28,44 @@ extern "C" int hook_https(const char *h,const char *r,char *res,unsigned cap){
 }
 int main() {
     using namespace weather;
+    xc90::Journey trip{};
+    unsigned start=0xfffff000u;
+    assert(trip.due(1,start) && trip.metres(start)==-1);
+    const int lon=91018476,lat=196873380;
+    trip.fix(lon,lat,start);
+    assert(trip.metres(start)==0 && !trip.due(1,start+990));
+    trip.fix(lon+50,lat+40,start+1000); // stationary drift
+    assert(trip.metres(start+1000)==0);
+    trip.fix(lon,lat+1000,start+2000);
+    trip.fix(lon+2000,lat+1000,start+3000);
+    assert(trip.metres(start+3000)>=65 && trip.metres(start+3000)<=67);
+    trip.fix(0,0,start+4000);
+    trip.fix(lon+3000000,lat,start+5000); // impossible jump
+    trip.fix(lon+2000,lat+1000,start+6000);
+    assert(trip.metres(start+6000)<=67 && trip.seconds(start+6000)==6);
+    assert(trip.metres(start+18000)==-1);
+    trip.fix(lon,lat+300000,start+18000); // no straight line across GPS loss
+    assert(trip.metres(start+18000)<=67 && trip.seconds(start+18000)==18);
+    assert(trip.due(2,start+19000) && trip.seconds(start+19000)==0 && trip.metres(start+19000)==-1);
+    static xc90::MapWatch watch{};
+    static unsigned char still[640*480]={};
+    unsigned at=watch.frame(still,640,480,start);
+    assert(watch.live(start+2999,at) && !watch.live(start+3000,at));
+    for(unsigned t=1;t<=9;++t) {
+        at=watch.frame(still,640,480,start+t*1000);
+        assert(watch.live(start+t*1000,at)==(t<8));
+    }
+    memset(still+640*80,230,640*20);
+    at=watch.frame(still,640,480,start+10000);
+    assert(watch.live(start+10000,at));
+
     Location loc{};
     loc.sample();assert(!loc.place && !tick(true,true,loc.place) && !registered);
     assert(!nearest(0,0)&&!nearest(2147483647,-2147483647));
-    x=91018476;y=196873380;++fixes;loc.sample();
+    x=91018476;y=196873380;++fixes;
+    int lng=0,latitude=0;
+    assert(loc.sample(&lng,&latitude) && lng==lon && latitude==lat);
+    assert(!loc.sample(&lng,&latitude));
     assert(loc.place && !strcmp(loc.place->code,"vilnius"));
     x=239045*360;y=548982*360;++fixes;loc.sample();
     assert(loc.place && !strcmp(loc.place->code,"kaunas"));
@@ -58,5 +94,5 @@ int main() {
     assert(map.pixels[0]==1&&map.stamp==now);
     map.done();map.publish(pixels,640,480,now+2);
     assert(map.take(2,3)&&map.pixels[0]==2);map.done();
-    puts("PASS: location, timeout, weather route isolation and nonblocking map preview");
+    puts("PASS: session distance, map freeze and recovery, location, timeout, weather route isolation and nonblocking map preview");
 }

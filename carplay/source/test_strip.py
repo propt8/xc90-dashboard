@@ -129,12 +129,18 @@ assert item("unit0").property("text")=="km" and shown()[0]=="Liko 340"
 update(rangeMiles=1)
 assert item("unit0").property("text")=="mi"
 update(rangeMiles=0,tripRange=-1)
-assert shown()[0]=="—" and item("unit0").property("text")=="l/100 km"
+assert shown()[0]=="—" and item("unit0").property("text")=="km"
 update(tripRange=340)
 snap('no-units.png')
 update(fuelTenths=32, useTenths=184, regenTenths=21)
-assert shown()==['3,2','18,4','+2,1']
-assert item('unit0').property('text')=='l/100 km'
+assert shown()==['Liko 340','—','—']
+update(tripSeconds=0,tripMetres=0)
+assert shown()==['Liko 340','00:00','0,0']
+update(tripSeconds=502,tripMetres=12340)
+assert shown()==['Liko 340','08:22','12,3']
+update(tripSeconds=3765,tripMetres=3560)
+assert shown()==['Liko 340','1:02:45','3,6']
+assert [item('unit'+str(i)).property('text') for i in range(3)]==['km','','km']
 assert view.grabWindow().copy(10,56,748,48).save(str(here/'out/strip-fixture.png'))
 click(388,90)
 assert view.grabWindow().copy(10,56,748,856).save(str(here/"out/dash-fixture.png"))
@@ -209,7 +215,8 @@ snap('details-fixture.png')
 click(720,80)
 assert calls==[11,12] and video.isVisible()
 update(fuelTenths=0, useTenths=0, regenTenths=0)
-assert shown()==['0,0']*3
+assert shown()==['Liko 340','1:02:45','3,6']
+update(tripSeconds=-1,tripMetres=-1)
 update(fuelTenths=-1,useTenths=-1,regenTenths=-1,tripRange=-1)
 assert shown()==['—']*3
 click(687,846)

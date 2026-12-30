@@ -13,10 +13,9 @@ Item {
     property var current: hours.length ? hours[Math.min(hour,hours.length-1)] : null
     property string sky: hours.length ? hours[0].temperature : "—"
     property string remaining: host.tripRange<0 ? "—" : ""+host.tripRange
-    property string elapsed: Math.floor(host.visibleSeconds/60)+":"+(host.visibleSeconds%60<10?"0":"")+host.visibleSeconds%60
     property var titles: ["Sąnaudos","Kelionė","Orai"]
-    property var units: [host.rangeMiles?"Liko, mi":"Liko, km","Sesija, min:s","Žurnalas"]
-    property var trip: [remaining,elapsed,panel.syncLabel]
+    property var units: [host.rangeMiles?"Liko, mi":"Liko, km","Trukmė","Nuvažiuota, km"]
+    property var trip: [remaining,panel.elapsed,panel.travelled]
     property var menu: ["Rodmenys","Su juostele","Visas ekranas"]
     width: 748; height: 856
     transform: Scale { xScale: dash.parent.width/748; yScale: dash.parent.height/856 }

@@ -9,9 +9,10 @@ Item {
     property int placeHeight: 0
     property int banner: 0
     property int full: 0
-    property string version: "1.0.13-xc90.7"
+    property string version: "1.0.13-xc90.8"
     property int stripHeight: 48
-    property int visibleSeconds: 0
+    property int tripSeconds: -1
+    property int tripMetres: -1
     property int hudReading: 0
     property int hudOutput: 0
     property int autoHud: 0
@@ -30,7 +31,7 @@ Item {
     property int locationState: 0
     property int weatherError: 0
     property string forecastJson: ""
-    // Only confirmed, scaled tenths may populate the strip. Never bind raw APS codes.
+    // Only confirmed, scaled tenths may populate consumption fields. Never bind raw APS codes.
     property int fuelTenths: -1
     property int useTenths: -1
     property int regenTenths: -1

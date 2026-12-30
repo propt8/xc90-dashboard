@@ -1,13 +1,13 @@
 #pragma once
 // The CarPlay picture on the driver display. On IHU 3.2 GraphicsLib.dll keeps a
 // table of planes: number 1 is the 640x480 place where the navigation draws its
-// map. The place is wiped and given back when the phone is not heard for three
-// seconds, so that an old map never stays in front of the driver.
+// map. The place is wiped and given back when the map stops refreshing.
 #include "plane.h"
+#include "xc90/map_watch.h"
 namespace dim {
 using U=unsigned;
 using hw::motion;
-enum : U { W=640, H=480, Quiet=3000 };
+enum : U { W=640, H=480 };
 struct Surface { int w,h,zero; U shown,back,more[11]; };
 struct Window { int w,h; U first,second; int spare[8]; };       // EGL keeps its address
 static Window window;
@@ -18,7 +18,12 @@ static volatile U finished,drawn,code;
 // above the thin line over the trip data. The picture goes under the gauges and ends at those lines. What the
 // phone writes on it stays a little inside (safeArea in session.h).
 enum : U { Top=34, Lines=380 };
-static hw::Counter lastAt;                                // when the phone was last heard, with a map open
+static hw::Counter lastAt,connected;
+static xc90::MapWatch watch;
+static bool current() {
+    const U stamp=lastAt.get();
+    return connected.get() && xc90::MapWatch::live(GetTickCount(),stamp);
+}
 static U draw() {
     HANDLE g=LoadLibraryW(L"GraphicsLib.dll"),e=LoadLibraryW(L"libEGL.dll"),s=LoadLibraryW(L"libGLESv2.dll");
     if(!g || !e || !s) return 1;
@@ -118,12 +123,13 @@ static U draw() {
             motion.takes.put(1);
             while(!code && !finished) {
                 const bool fresh=motion.ready.get();
-                const U now=GetTickCount();
-                if(on && !fresh && (int)(now-lastAt.get())>(int)Quiet) {
+                if(!current()) {
+                    if(fresh) motion.ready.put(0);
+                    if(!on) { Sleep(3); continue; }
                     on=false;
                     Disable(0xC11);
                     for(U k=0;k<3 && !code;k++) { Clear(0x4000); if(!SwapBuffers(display,surface)) code=9; }
-                    ihu_log(L"[dim] phone not heard, display given back after %u frames",frames);
+                    ihu_log(L"[dim] map expired, display given back after %u frames",frames);
                     continue;
                 }
                 // Navi.exe draws its own map into the same two buffers. Until it can be kept from
@@ -146,7 +152,7 @@ static U draw() {
                 Viewport(0,0,W,H);
                 Scissor(0,(int)(H-Top-Lines),W,Lines); Enable(0xC11);
                 DrawArrays(5,0,4);
-                if(frames%60==0) Show(1);       // the navigation switches the plane off when it has no map
+                if(!on || frames%60==0) Show(1);       // the navigation switches the plane off when it has no map
                 Finish();
                 if(on && wait) Sleep(wait);
                 GetSurfaceInfo(0,1,&at);
@@ -192,9 +198,15 @@ static bool drawOwn() {
     motion.takes.put(1);
     bool good=true;
     while(good && !finished) {
-        if(!motion.ready.get()) {
-            if(plane::open_ && (int)(GetTickCount()-lastAt.get())>(int)Quiet) { ihu_log(L"[dim] phone not heard, display given back"); good=plane::close(); }
-            else good=plane::stay();
+        const bool fresh=motion.ready.get();
+        if(!current()) {
+            if(fresh) motion.ready.put(0);
+            if(plane::open_) { ihu_log(L"[dim] map expired, display given back"); good=plane::close(); }
+            Sleep(4);
+            continue;
+        }
+        if(!fresh) {
+            good=plane::stay();
             Sleep(4);
             continue;
         }
