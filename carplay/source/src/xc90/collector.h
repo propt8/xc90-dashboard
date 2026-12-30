@@ -18,7 +18,7 @@ struct Collector {
     }
     void end() {
         active=false;
-        hook::hide();
+        hook::tripLog.hide();
     }
     bool due() const { return active && (!testlog::count || GetTickCount()-last>=1000); }
     void sample(int status,const trip::Record &r,const trip::Fuel &a) {
@@ -41,12 +41,12 @@ struct Collector {
             pending=false;
             submitted=testlog::count;
             hook::upload();
-        } else if(change.pending && !change.done && submitted==12 && hook::state==hook::SENT) {
+        } else if(change.pending && !change.done && submitted==12 && hook::tripLog.state==hook::SENT) {
             hook::upload(&change);
             change.done=true;
             change.pending=false;
         }
     }
-    unsigned reported() const { return hook::state==hook::SENT ? submitted : 0; }
+    unsigned reported() const { return hook::tripLog.state==hook::SENT ? submitted : 0; }
 };
 }

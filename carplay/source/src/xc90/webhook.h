@@ -40,6 +40,14 @@ static void fuelFields(Message &body,const trip::Fuel &a) {
   if(a.has(trip::AVERAGE)) body.field("aps_average_raw",a.average);
   if(a.has(trip::UNIT)) body.field("aps_unit_raw",a.unit);
 }
+static bool post(const char *label,Message &host,Message &req,const Message &body) {
+  if(!valid(label)) return false;
+  host.add(label); host.add(".webhook.cool");
+  req.add("POST / HTTP/1.1\r\nHost: "); req.add(host.data);
+  req.add("\r\nUser-Agent: SensusCarPlay-XC90/" XC90_VERSION "\r\nContent-Type: application/json\r\nAccept-Encoding: identity\r\nConnection: close\r\nContent-Length: ");
+  req.number((int)body.n); req.add("\r\n\r\n"); req.add(body.data);
+  return !body.bad&&!host.bad&&!req.bad;
+}
 static bool prepare(const char *label,Message &host,Message &req,const trip::Change *change=nullptr) {
   if(!valid(label)||!testlog::count||testlog::count>12) return false;
   static Message body; // 16 KiB would exceed the head unit thread stack budget.
@@ -71,11 +79,7 @@ static bool prepare(const char *label,Message &host,Message &req,const trip::Cha
     }
   }
   body.add("]}");
-  host.add(label); host.add(".webhook.cool");
-  req.add("POST / HTTP/1.1\r\nHost: "); req.add(host.data);
-  req.add("\r\nUser-Agent: SensusCarPlay-XC90/" XC90_VERSION "\r\nContent-Type: application/json\r\nAccept-Encoding: identity\r\nConnection: close\r\nContent-Length: ");
-  req.number((int)body.n); req.add("\r\n\r\n"); req.add(body.data);
-  return !body.bad&&!host.bad&&!req.bad;
+  return post(label,host,req,body);
 }
 static bool accepted(const char *s) {
   if(strlen(s)<16 || (memcmp(s,"HTTP/1.1 ",9)&&memcmp(s,"HTTP/1.0 ",9)) ||

@@ -1,0 +1,72 @@
+#pragma once
+#include "hud.h"
+#include "sync.h"
+
+namespace xc90 {
+// GUI thread only. Never retain the packed guidance word (it contains a
+// direction and distance), raw protocol messages, identifiers or positions.
+struct HudLog {
+    enum Code : unsigned {
+        H01=1, H08=8, NoChannel, Incomplete, Unsupported, Expired,
+        NoResponse, ClearFailed, Stopped, TimedOut, SaveFailed, DeleteFailed, Count
+    };
+    struct Event {
+        unsigned code,ms,automatic,guide,output;
+    };
+    Event queue[Count]{};
+    unsigned head=0,size=0,seen=0,lastGuide=~0u,since=0;
+    bool submitted=false;
+    void begin() {
+        // Preserve unsent events across reconnects, reset per-connection deduplication.
+        seen=0; lastGuide=~0u; submitted=false;
+    }
+    void record(unsigned code,unsigned ms,bool automatic,unsigned guide,unsigned output) {
+        if(!code || code>=Count || (seen&(1u<<code)) || size==Count) return;
+        seen|=1u<<code;
+        queue[(head+size++)%Count]={code,ms,automatic,guide&15,output};
+    }
+    void observe(unsigned reading,unsigned output,bool automatic,unsigned ms) {
+        const unsigned guide=reading&15;
+        if(lastGuide!=guide) { lastGuide=guide; since=ms; }
+        if(output>=windshield::Unavailable && output<=windshield::TimedOut)
+            record(NoResponse+output-windshield::Unavailable,ms,automatic,guide,output);
+        if(guide==guidance::Invalid) {
+            unsigned reason=reading>>8;
+            if(reason>=H01 && reason<=H08) record(reason,ms,automatic,guide,output);
+        } else if(guide==guidance::Expired || guide==guidance::Unsupported) {
+            record(guide==guidance::Expired?Expired:Unsupported,ms,automatic,guide,output);
+        } else if(ms-since>=5000 && (guide==guidance::Unavailable || guide==guidance::Incomplete)) {
+            record(guide==guidance::Unavailable?NoChannel:Incomplete,ms,automatic,guide,output);
+        }
+    }
+    void send() {
+        auto &job=hook::hudLog;
+        if(!size || job.pending() || hook::transmitting()) return;
+        static const char *const names[]={
+            "", "H01","H02","H03","H04","H05","H06","H07","H08",
+            "no_iap2","incomplete","unsupported","expired","no_response",
+            "clear_failed","stopped","timed_out","save_failed","delete_failed"
+        };
+        static_assert(sizeof names/sizeof names[0]==Count,"HUD codes");
+        const Event e=queue[head];
+        head=(head+1)%Count; --size; submitted=true;
+        static hook::Message body;
+        body.n=0; body.bad=false;
+        body.add("{\"version\":\"" XC90_VERSION "\",\"kind\":\"hud_error\",\"code\":\"");
+        body.add(names[e.code]); body.add("\"");
+        body.field("elapsed_ms",(int)e.ms);
+        body.field("auto_hud",e.automatic);
+        body.field("guide_state",e.guide);
+        body.field("output_state",e.output);
+        body.add("}");
+        job.retries=sizeof hook::delayMs/sizeof hook::delayMs[0];
+        if(!hook::post(hook::label,job.hostname,job.request,body)) return job.finish(hook::ADDRESS);
+        job.attempt();
+    }
+    int status() const {
+        if(hook::hudLog.pending()) return hook::hudLog.state;
+        if(size) return hook::ENABLED;
+        return submitted ? hook::hudLog.state : hook::OFF;
+    }
+};
+}

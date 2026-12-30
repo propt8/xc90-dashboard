@@ -197,6 +197,12 @@ Item {
                 objectName: "syncText"; x: 38; y: 702; font.pixelSize: 21; color: "#d2dbe2"
                 text: "Žurnalas    "+panel.syncLabel+"   "+host.tripCount+"/12"
             }
+            Text {
+                objectName: "hudSyncText"; x: 428; y: 702; font.pixelSize: 21
+                visible: host.hudSync>0
+                color: host.hudSync===3 ? "#78efad" : host.hudSync===4 ? "#ffb340" : "#d2dbe2"
+                text: "HUD    "+["","Eilėje","Siunčiama","Išsiųsta","Neišsiųsta","Kartojama"][host.hudSync]
+            }
             Text { x: 38; y: 748; font.pixelSize: 17; color: host.autoHudError ? "#ffb340" : "#90a8bc"; text: host.autoHudError ? host.autoHudWarning : "XC90 CarPlay   /   "+host.version }
             Rectangle {
                 objectName: "hudDialog"; visible: panel.confirmHud; anchors.fill: parent; color: "#ef0d141e"

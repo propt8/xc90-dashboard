@@ -9,7 +9,7 @@ Item {
     property int placeHeight: 0
     property int banner: 0
     property int full: 0
-    property string version: "1.0.13-xc90.9"
+    property string version: "1.0.13-xc90.10"
     property int stripHeight: 48
     property int tripSeconds: -1
     property int tripMetres: -1
@@ -41,6 +41,7 @@ Item {
     property int apsMean: -1
     property int apsUnit: -1
     property int tripSync: 0
+    property int hudSync: 0
     property int tripCount: 0
     property int activePane: 0
     property int nativeHost: 0

@@ -9,6 +9,7 @@
 #include "xc90/trip.h"
 #include "xc90/journey.h"
 #include "xc90/collector.h"
+#include "xc90/hud_log.h"
 #include "xc90/weather.h"
 #include "xc90/aps_fuel.h"
 enum { SCREEN_W = 768, SCREEN_H = 1024 };
@@ -199,6 +200,7 @@ public:
   xc90::Collector stats{};
   weather::Location location{};
   xc90::Journey journey{};
+  xc90::HudLog hudErrors{};
   void trackJourney() {
     if(!shared::area || running!=1 || !shared::area->status.now) {
       if(journey.active) {
@@ -210,7 +212,9 @@ public:
       return;
     }
     const unsigned now=GetTickCount();
-    if(!journey.due(shared::area->status.session,now)) return;
+    const unsigned session=shared::area->status.session;
+    if(!journey.active || journey.session!=session) hudErrors.begin();
+    if(!journey.due(session,now)) return;
     int x,y;
     if(location.sample(&x,&y)) journey.fix(x,y,now);
     set("tripSeconds",journey.seconds(now));
@@ -222,14 +226,16 @@ public:
         __atomic_store_n(&shared::area->hudPermit,2u,__ATOMIC_RELEASE);
     const bool saved=autoHud.save(g_base,on);
     set("autoHud",autoHud.enabled);
+    if(!saved) hudErrors.record(on ? xc90::HudLog::SaveFailed : xc90::HudLog::DeleteFailed,
+                                 journey.active ? GetTickCount()-journey.start : 0,on,0,0);
     set("autoHudError",!saved ? (on?1:2) : failed?3:0);
   }
   void tripTick(bool on) {
-    if(shared::area && autoHud.enabled &&
-       windshield::fault(__atomic_load_n(&shared::area->hudState,__ATOMIC_ACQUIRE)))
-        changeAutoHud(false,true);
+    const bool wasAuto=autoHud.enabled;
+    const unsigned state=shared::area ? __atomic_load_n(&shared::area->hudState,__ATOMIC_ACQUIRE) : 0;
+    if(wasAuto && windshield::fault(state)) changeAutoHud(false,true);
     hook::tick();
-    if(const char *json=weather::tick(on,stats.active && !stats.pending,location.place)) {
+    if(const char *json=weather::tick(on,stats.active && !stats.pending && !hudErrors.size,location.place)) {
       // The API emits ASCII JSON with Unicode escapes. Reject other encodings.
       const unsigned len=(unsigned)strlen(json);
       auto wide=(ushort_t*)ihu_alloc(len*sizeof(ushort_t));
@@ -251,6 +257,10 @@ public:
     if(!on) {
       if(shared::area) windshield::automatic(*shared::area,autoHud.enabled,false,0);
       if(stats.active) { set("hudReading",0); set("hudOutput",0); stats.end(); set("locationState",0); }
+      // A clear can fail just after the view is hidden.
+      if(state==windshield::ClearFailed)
+          hudErrors.record(xc90::HudLog::ClearFailed,journey.active ? GetTickCount()-journey.start : 0,wasAuto,0,state);
+      hudErrors.send();
       xc90::display.close();
       return;
     }
@@ -263,7 +273,7 @@ public:
     const unsigned beat=GetTickCount();
     __atomic_store_n(&a.hudBeat,beat,__ATOMIC_RELEASE);
     windshield::automatic(a,autoHud.enabled,true,beat);
-    const unsigned state=__atomic_load_n(&a.hudState,__ATOMIC_ACQUIRE);
+    hudErrors.observe(guide,state,wasAuto,beat-journey.start);
     const unsigned request=__atomic_load_n(&a.hudPermit,__ATOMIC_ACQUIRE);
     set("hudOutput",request==1 && state!=windshield::Rendering && state!=windshield::Sent ?
         (int)windshield::Armed : (int)state);
@@ -283,14 +293,19 @@ public:
       set("musicActive",shared::area->sound[0].on && shared::area->sound[0].kind==1);
     }
     stats.send();
-    int next=stats.submitted ? hook::state : 0;
+    hudErrors.send();
+    if(lastHudSync!=hudErrors.status()) {
+      lastHudSync=hudErrors.status();
+      set("hudSync",lastHudSync);
+    }
+    int next=stats.submitted ? hook::tripLog.state : 0;
     if(next!=lastSync || stats.reported()!=lastCount) {
       lastSync=next; lastCount=stats.reported();
       set("tripCount",(int)lastCount);
       set("tripSync",next);
     }
   }
-  int lastSync=-1;
+  int lastSync=-1,lastHudSync=-1;
   unsigned lastCount=0;
   void watch() {
     const bool on=shared::area && running==1 && shown && last.state==FULL && shared::area->status.now && !hw::ended.get() && !hw::broken.get();

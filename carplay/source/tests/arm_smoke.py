@@ -33,6 +33,8 @@ class Window(tile.TileSim):
         if self.props.get('playing'):
             assert self.props['tripRange']==337 and self.props['apsCurrent']==90
             assert self.props['tripSync']==4
+            assert self.props['hudSync']==5, self.props.get('hudSync')
+            print("ARM: expired HUD report retry independent of trip failure")
             assert self.props['hudReading']==5 and self.saw_live,(self.props.get('hudReading'),self.saw_live,self.started,self.r32(self.guide),self.r32(self.guide+4))
             expected=(self.root/"HDD3/Qt/0x000000CA/data/hud-auto").exists()
             assert bool(self.props.get('autoHud'))==expected and self.saw_permit==expected

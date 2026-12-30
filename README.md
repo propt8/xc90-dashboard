@@ -1,10 +1,10 @@
 # XC90 Dashboard • T8
 
-## „XC90 CarPlay“ · 1.0.13-xc90.9 · IHU 3.2
+## „XC90 CarPlay“ · 1.0.13-xc90.10 · IHU 3.2
 
 **Eksperimentinis HUD bandymas ant priekinio stiklo, tik stovint ir tik su IHU 3.2.** Ši versija išbandyta kompiuteryje. Pasirinkta [bendruomenės sąsaja](https://github.com/elliotnash/sensus-hud-research) gali palikti seną rodyklę arba sutrikdyti prietaisų skydelio darbą. Programėlė pati netikrina pavaros ir ar įjungta gamyklinė navigacija.
 
-**Diegimas.** Automobiliui stovint atverk **Homebrew → Repositories → propt8/xc90-dashboard → main** ir atnaujink sąrašą. Skiltyje **Apps** į paiešką įrašyk **XC90 CarPlay**. Jei įdiegta .7 arba .8 versija, rinkis **Update**. Pirmą kartą rinkis diegimo rodyklę. Atskiras ID yra `0x000000CA`. „XC90 Dashboard“ lieka atskira programėlė.
+**Diegimas.** Automobiliui stovint atverk **Homebrew → Repositories → propt8/xc90-dashboard → main** ir atnaujink sąrašą. Skiltyje **Apps** į paiešką įrašyk **XC90 CarPlay**. Jei įdiegta .7, .8 arba .9 versija, rinkis **Update**. Pirmą kartą rinkis diegimo rodyklę. Atskiras ID yra `0x000000CA`. „XC90 Dashboard“ lieka atskira programėlė.
 
 Ankstesnė [versija .6](https://github.com/propt8/xc90-dashboard/tree/v1.0.13-xc90.6) turėjo tą patį ID kaip „SensusCarPlay“. Nauja programėlė jos nepakeičia ir neatkuria originalo. Prieš jungdamas telefoną, senoje programėlėje išjunk „Start with the car“ ir sustabdyk seną imtuvą. Vienu metu paleisk tik vieną imtuvą. Nustatymai, įskaitant „Auto HUD“, atskiri.
 
@@ -13,6 +13,12 @@ Ankstesnė [versija .6](https://github.com/propt8/xc90-dashboard/tree/v1.0.13-xc
 **Prietaisų skydelis.** Programėlė pašalina savo žemėlapį nutrūkus jo ryšiui, 3 s negavusi vaizdo kadrų arba 8 s nepastebėjusi vaizdo pokyčio. Stovint gali dingti ir nejudantis žemėlapis. Vaizdui pasikeitus jis vėl rodomas. Jei telefonas siunčia judantį vaizdą su sena nuoroda arba užstrigo pats ekranas, programėlė to gali neatpažinti. Skydelio žemėlapis veikia atskirai nuo „Auto HUD“.
 
 **Žemėlapis ir orai.** Telefonui prašoma didesnė 768 × 576 raiška. Visas kadras sumažinamas iki 640 × 480. Posūkio juostos dydis priklauso ir nuo telefono. Orų skiltyje rodoma artimiausios vietovės LHMT prognozė. Reikia automobilio interneto ir GPS duomenų. Žurnalo siuntimo pertraukose dabar gali būti gaunami orai. Jei nepavyksta, „Orai“ rodo priežastį.
+
+### Automatiniai HUD klaidų pranešimai
+
+Programėlė siunčia HUD klaidas į tą pačią viešą „webhook.cool“ dėžutę atskirais įrašais su žyma `hud_error`. Kiekvieną klaidos kodą registruoja kartą per „CarPlay“ prisijungimą. Pranešime yra versija, klaidos kodas, laikas nuo prisijungimo, „Auto HUD“ pasirinkimas ir du būsenų numeriai. Maršrutas, posūkio kryptis, atstumas ir identifikatoriai neįtraukiami. Ryšio klaidos registruojamos ir išjungus „Auto HUD“.
+
+Prie žurnalo matysi atskirą HUD siuntimo būseną. **HUD Išsiųsta** reiškia, kad serveris priėmė klaidos pranešimą. Nepavykus programėlė bando dar kartą po 4, 10 ir 20 sekundžių. Reikia automobilio interneto ryšio. Neišsiųsti pranešimai saugomi tik veikiančios programėlės atmintyje.
 
 ### HUD ryšys su telefonu
 
@@ -35,7 +41,7 @@ Kai „XC90 CarPlay“ matoma ekrane, „Auto HUD“ laukia šviežių posūkio 
 
 Bakstelėjus **Kas groja** telefonui siunčiama užklausa atverti grotuvą. Dešinėje yra atskiras paleidimo ir pauzės mygtukas. Viršutinė rodmenų juostelė grąžina į skydelį. Programėlė tikrinta kompiuteryje, dar neišbandyta automobilyje. Dainos pavadinimo pačioje kortelėje nėra. Kol sąnaudų vienetai nepatvirtinti, rodomas likęs nuvažiuoti atstumas arba brūkšniai.
 
-**Privatumas.** Ši asmeninė versija automatiškai siunčia kelionės ir kuro rodmenis į viešą „webhook.cool“ dėžutę. Jos adresas yra pakete. Kiti gali skaityti ir siųsti įrašus. Orų prognozei į „meteo.lt“ siunčiamas artimiausios vietovės kodas. GPS koordinatės ir nuvažiuotas atstumas apdorojami tik įrenginio atmintyje, kol prijungtas „CarPlay“. Į žurnalą jie nepatenka.
+**Privatumas.** Ši asmeninė versija automatiškai siunčia kelionės bei kuro rodmenis ir HUD klaidas į viešą „webhook.cool“ dėžutę. Jos adresas yra pakete. Kiti gali skaityti ir siųsti įrašus. Orų prognozei į „meteo.lt“ siunčiamas artimiausios vietovės kodas. GPS koordinatės ir nuvažiuotas atstumas apdorojami tik įrenginio atmintyje, kol prijungtas „CarPlay“. Į žurnalą jie nepatenka.
 
 [Veikimas ir bandymai](carplay/source/XC90.md) · [Šios versijos kodas](carplay/source) · [Pradinis projektas](https://github.com/klusekP/SensusCarPlay)
 

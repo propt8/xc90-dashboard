@@ -153,6 +153,14 @@ assert calls==[11],calls
 assert '340' in item('rangeText').property('text')
 assert '32' in item('rawText').property('text')
 assert '1/12' in item('syncText').property('text')
+assert not item('hudSyncText').isVisible()
+for state,label in [(1,'Eilėje'),(2,'Siunčiama'),(3,'Išsiųsta'),(4,'Neišsiųsta'),(5,'Kartojama')]:
+    update(hudSync=state)
+    assert item('hudSyncText').isVisible() and label in item('hudSyncText').property('text')
+    assert item('syncText').x()+item('syncText').property('paintedWidth')<item('hudSyncText').x()
+update(hudReading=263,hudSync=3,tripSync=4)
+snap('hud-report61.png')
+update(hudReading=0,hudSync=0,tripSync=3)
 assert 'Nėra iAP2' in item('hudReading').property('text')
 for reason in range(1,9):
     update(hudReading=7+(reason<<8))

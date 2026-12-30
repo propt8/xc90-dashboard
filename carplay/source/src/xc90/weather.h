@@ -39,7 +39,7 @@ static void release() {
 static const char *tick(bool visible,bool canStart,const Place *place) {
     DWORD elapsed=GetTickCount()-since;
     if(!hook::weatherActive) {
-        if(!visible || !canStart || !place || hook::state==hook::SENDING) return nullptr;
+        if(!visible || !canStart || !place || hook::transmitting()) return nullptr;
         if(requested && elapsed<(place!=requested?5000u:successful?900000u:15000u)) return nullptr;
         requested=place; since=GetTickCount(); successful=false;
         request.n=0; request.bad=false;
