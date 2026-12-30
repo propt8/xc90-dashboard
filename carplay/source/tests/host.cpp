@@ -37,7 +37,13 @@ int main(int,char **a) {
     session::begin(s);
     printf("port %u\n",session::port[0]); fflush(stdout);
     const unsigned begun=GetTickCount();
-    while(GetTickCount()-begun<(unsigned)atoi(a[2])*1000) { session::step(20); if(s.main && !shared::area->fingers) { for(unsigned v:{100u|200u<<10|1u<<20,300u|500u<<10|3u<<20,310u|510u<<10|3u<<20,310u|510u<<10}) shared::touch(v); shared::area->wantMain=1; for(unsigned k:{3u,4u,5u}) shared::press(k); shared::requestPlayer(); } auto &a=*shared::area; if(a.micRate==44100 && !a.micIn) { for(unsigned i=0;i<1000;i++) a.mic[i]=(short)i; a.micIn=1000; a.taken=1; session::patience=700; }  static unsigned since_; if(a.taken==1 && !a.returned) { if(!since_) since_=GetTickCount(); if(GetTickCount()-since_>300) a.returned=1; } if(a.returned==1 && a.taken==1 && session::sound_==session::Theirs) a.taken=2; if(a.taken==2 && session::sound_==session::Taken) { a.taken=3; shared::press(3); } if(FILE *f=fopen((dir+"/stop").c_str(),"r")) { fclose(f); break; } }
+    while(GetTickCount()-begun<(unsigned)atoi(a[2])*1000) { session::step(20);
+        static unsigned previous=0;
+        if(shared::area->guidance!=previous) {
+            previous=shared::area->guidance;
+            printf("TEST_HUD %u\n",previous);
+        }
+        if(s.main && !shared::area->fingers) { for(unsigned v:{100u|200u<<10|1u<<20,300u|500u<<10|3u<<20,310u|510u<<10|3u<<20,310u|510u<<10}) shared::touch(v); shared::area->wantMain=1; for(unsigned k:{3u,4u,5u}) shared::press(k); shared::requestPlayer(); } auto &a=*shared::area; if(a.micRate==44100 && !a.micIn) { for(unsigned i=0;i<1000;i++) a.mic[i]=(short)i; a.micIn=1000; a.taken=1; session::patience=700; }  static unsigned since_; if(a.taken==1 && !a.returned) { if(!since_) since_=GetTickCount(); if(GetTickCount()-since_>300) a.returned=1; } if(a.returned==1 && a.taken==1 && session::sound_==session::Theirs) a.taken=2; if(a.taken==2 && session::sound_==session::Taken) { a.taken=3; shared::press(3); } if(FILE *f=fopen((dir+"/stop").c_str(),"r")) { fclose(f); break; } }
     session::finish();
     std::ofstream(dir+"/sound",std::ios::binary).write((const char*)shared::area->sound[0].data,7680);
     // What the two decoders would be given

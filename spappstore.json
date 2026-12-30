@@ -123,17 +123,29 @@
     {
       "id": "0x000000E9",
       "name": "SensusCarPlay",
-      "version": "1.0.13-xc90.3",
-      "versionCode": 54,
-      "summary": "XC90 • žemėlapis, orai ir „Kas groja“. Pakeičia SensusCarPlay. Automatiškai siunčia rodmenis į viešą webhook.cool dėžutę. Sąnaudos nepatvirtintos.",
+      "version": "1.0.13-xc90.4",
+      "versionCode": 55,
+      "summary": "HUD duomenų bandymas tik centriniame ekrane. Ant stiklo nerodo. Automatiškai siunčia kelionės rodmenis į viešą webhook.cool dėžutę.",
       "author": "SensusPlay",
-      "url": "packages/0x000000E9-1.0.13-xc90.3.zip",
-      "size": 538577,
-      "sha256": "46488728fd144767f438fb12ceb9c78d5b4dbef6a8ad488c6fb9834a63a6a191",
+      "url": "packages/0x000000E9-1.0.13-xc90.4.zip",
+      "size": 545348,
+      "sha256": "d37397eb2c7a1da0451c8253700d173a64175a6fb6ba6f48d971ffdee063f6d3",
       "ihu": [
         "3.2"
       ],
-      "icon": "images/0x000000E9.png"
+      "icon": "images/0x000000E9.png",
+      "versions": [
+        {
+          "version": "1.0.13-xc90.3",
+          "versionCode": 54,
+          "url": "packages/0x000000E9-1.0.13-xc90.3.zip",
+          "size": 538577,
+          "sha256": "46488728fd144767f438fb12ceb9c78d5b4dbef6a8ad488c6fb9834a63a6a191",
+          "ihu": [
+            "3.2"
+          ]
+        }
+      ]
     }
   ]
 }

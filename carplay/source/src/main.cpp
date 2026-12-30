@@ -17,6 +17,7 @@ void operator delete(void *, unsigned int) noexcept {}
 
 static wchar_t g_dir[260], g_base[260];                  /* "\HDD3\Qt\0x000000E7\app\" and the folder above it */
 #include "shared.h"
+#include "xc90/guidance.h"
 #include "decoder.h"
 #include "paint.h"
 #include "input.h"
@@ -213,10 +214,16 @@ public:
       }
     }
     if(!on) {
-      if(stats.active) { stats.end(); location.stop(); set("locationState",0); }
+      if(stats.active) { set("hudReading",0); stats.end(); location.stop(); set("locationState",0); }
       xc90::display.close();
       return;
     }
+    unsigned guide=__atomic_load_n(&shared::area->guidance,__ATOMIC_ACQUIRE);
+    // Expire even if the receiver stopped while the GUI was still running.
+    if((guide&15)==guidance::Live &&
+       GetTickCount()-__atomic_load_n(&shared::area->guideAt,__ATOMIC_ACQUIRE)>=guidance::MaxAge)
+        guide=guidance::Expired;
+    set("hudReading",(int)guide);
     if(!stats.active) stats.begin();
     if(stats.due()) {
       location.sample();

@@ -1,8 +1,12 @@
 # XC90 Dashboard • T8
 
-## „SensusCarPlay“ su XC90 skydeliu · 1.0.13-xc90.3 · IHU 3.2
+## „SensusCarPlay“ su XC90 skydeliu · 1.0.13-xc90.4 · IHU 3.2
 
-Automobiliui stovint atnaujink **Homebrew → Repositories → ↻**. Skiltyje **Apps** susirask **SensusCarPlay**. Jei įdiegta iš kitos saugyklos, paspausk **From …** po programėlės aprašu ir pasirink **propt8/xc90-dashboard**. Prieš patvirtindamas patikrink versiją **1.0.13-xc90.3**. Ši versija pakeičia anksčiau įdiegtą „SensusCarPlay“ tuo pačiu ID 0x000000E9. Atskira „XC90 Dashboard“ programėlė lieka nepakeista.
+**Šakoje `hud-test` tikrinamas posūkių duomenų gavimas. Ant priekinio stiklo ši versija rodyklių nerodo.** Kompiuteryje patikrinta su imituotu telefonu. Tikras „iPhone“ ir pasirinkta navigacijos programėlė turi teikti posūkių duomenis.
+
+Automobiliui stovint pasirink **Homebrew → Repositories → propt8/xc90-dashboard → main → hud-test** ir atnaujink sąrašą. Jei saugyklos dar nėra, pridėk `propt8/xc90-dashboard@hud-test`. Skiltyje **Apps** susirask **SensusCarPlay**. Jei įdiegta iš kitos saugyklos, paspausk **From …** po programėlės aprašu ir pasirink **propt8/xc90-dashboard**. Prieš patvirtindamas patikrink versiją **1.0.13-xc90.4**. Ši versija pakeičia anksčiau įdiegtą „SensusCarPlay“ tuo pačiu ID 0x000000E9. Atskira „XC90 Dashboard“ programėlė lieka nepakeista.
+
+Prijungus „iPhone“ laidu ir pasirinkus maršrutą, bakstelėk sąnaudų rodmenis. Skiltyje **Kelionės duomenys → HUD / Duomenų patikra** matysi būseną arba posūkio kryptį ir atstumą. Jei per 4 sekundes negaunamas naujas atstumas, rodyklė dingsta. Žemėlapis prietaisų skydelyje gali veikti ir be šių duomenų. Posūkių ir maršruto į žurnalą nesiunčiame.
 
 Bakstelėjus **Kas groja** telefonui siunčiama užklausa atverti grotuvą. Dešinėje yra atskiras paleidimo ir pauzės mygtukas. Viršutinė rodmenų juostelė grąžina į skydelį. Programėlė tikrinta kompiuteryje, dar neišbandyta automobilyje. Dainos pavadinimo pačioje kortelėje nėra. Kol sąnaudų vienetai nepatvirtinti, rodomas likęs nuvažiuoti atstumas arba brūkšniai.
 

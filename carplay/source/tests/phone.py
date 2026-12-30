@@ -142,7 +142,9 @@ try:
     icon = info['oemIcons'][0]; assert info['oemIconVisible'] is True and info['oemIconLabel'] == 'SensusCarPlay' and icon['imageData'][:4] == b'\x89PNG' and struct.unpack('>II', icon['imageData'][16:24]) == (120, 120) == (icon['widthPixels'], icon['heightPixels'])
     l.ask('SETUP', 'rtsp://x/1', b'nope', 400); l.ask('SETUP', '/1', b'bplist00'+b'\xff'*60, 400)
     t = socket.socket(KIND, socket.SOCK_DGRAM); t.bind((HOME, 0)); t.settimeout(5)
-    s = l.ask('SETUP', '/1', {'timingPort': t.getsockname()[1], 'features': ['viewAreas', 'altScreen'], 'name': 'Private Name', 'keepAliveLowPower': True}, pieces=11)
+    hud=KIND==socket.AF_INET6
+    s = l.ask('SETUP', '/1', {'timingPort': t.getsockname()[1], 'features': ['viewAreas', 'altScreen']+(['iAPChannel'] if hud else []), 'name': 'Private Name', 'keepAliveLowPower': True}, pieces=11)
+    assert ('iAPChannel' in s['enabledFeatures'])==hud
     assert 'altScreen' in s['enabledFeatures'] and s['keepAlivePort']
     q, a = t.recvfrom(99); assert len(q) == 32 and q[1] == 210 and a[1] == s['timingPort']; now = 0xEE00000012345678
     t.sendto(bytes([128, 211, 0, 7])+bytes(4)+q[24:]+struct.pack('>QQ', now, now), a)
@@ -157,7 +159,11 @@ try:
     l.ask('RECORD', '/1')
     said = [e.message() for _ in range(2)]; assert all(x[0] == 'POST /command RTSP/1.0' for x in said)
     said = [plistlib.loads(x[2]) for x in said]; assert [x['type'] for x in said] == ['showUI', 'forceKeyFrame'] and said[0]['params'] == {'uuid': d[111]['uuid'], 'url': 'maps:/car/instrumentcluster?showCompass=no&showETA=yes&showSpeedLimit=user'} and d[111]['initialURL'] == said[0]['params']['url']
-    e.send(b'RTSP/1.0 200 OK\r\nCSeq: 1\r\nContent-Length: 0\r\n\r\nRTSP/1.0 200 OK\r\nCSeq: 2\r\n\r\n'); e.ask('POST', '/command', {'type': 'x'})
+    e.send(b'RTSP/1.0 200 OK\r\nCSeq: 1\r\nContent-Length: 0\r\n\r\nRTSP/1.0 200 OK\r\nCSeq: 2\r\n\r\n')
+    if hud:
+        from route_phone import setup_route
+        setup_route(l,e,Line,z,hkdf)
+    e.ask('POST', '/command', {'type': 'x'})
     s1, n1 = stream(m['dataPort'], z, big, '748x808')
     said = []
     while len(said) < 11: said.append(plistlib.loads(e.message()[2]))
@@ -201,6 +207,10 @@ try:
 finally:
     time.sleep(.2); open(work+'/data/stop', 'w').close(); out = prog.communicate(timeout=20)[0]; print(out)
 assert prog.returncode == 0
+if hud:
+    assert 'TEST_HUD 102598' in out and 'TEST_HUD 8' in out, out[-1400:]
+    assert out.rsplit('TEST_HUD ',1)[1].startswith('0')
+else: assert 'TEST_HUD ' not in out
 st = out.split('status ')[1]
 assert f'main {n1} 748x808 map {n2} 640x480 broken {n2} audio 6 ended 1' in st and 'paired 1 verified 1 chip 1 session 1 offers 1 live 1 events 1' in st, st
 p = struct.unpack('<3520h', open(work+'/data/sound', 'rb').read()[:7040]); music = lambda n: tuple(-300+1000*n+i for i in range(704))

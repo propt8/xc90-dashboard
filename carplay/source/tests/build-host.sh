@@ -26,3 +26,5 @@ clang++ -std=c++17 -O1 -g -Wall -fsanitize=${SANITIZERS:-address,undefined} test
 for i in "${ids[@]}"; do wait "$i"; done
 clang++ -std=c++17 -O1 -g -Wall -Wno-unused-function -fsanitize=${SANITIZERS:-address,undefined} -Itests/fake tests/trip.cpp -o "$T/trip"
 clang++ -std=c++17 -O1 -g -Wall -Wno-unused-function -fsanitize=${SANITIZERS:-address,undefined} -Itests/fake tests/weather.cpp -o "$T/weather"
+
+clang++ -std=c++17 -O1 -g -Wall -Wno-unused-function -fsanitize=${SANITIZERS:-address,undefined} -Itests/fake tests/guidance.cpp -o "$T/guidance"

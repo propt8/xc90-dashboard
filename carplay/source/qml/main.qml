@@ -9,9 +9,10 @@ Item {
     property int placeHeight: 0
     property int banner: 0
     property int full: 0
-    property string version: "1.0.13-xc90.3"
+    property string version: "1.0.13-xc90.4"
     property int stripHeight: 48
     property int visibleSeconds: 0
+    property int hudReading: 0
     property int musicActive: 0
     property int locationState: 0
     property string forecastJson: ""

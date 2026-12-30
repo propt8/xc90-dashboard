@@ -39,6 +39,11 @@ public:
         count=(unsigned)c; root_=(unsigned)r; table=(unsigned)t;
         return true;
     }
+    const Byte *bytes(Ref r,unsigned &n) const {
+        unsigned at;
+        if(body(r,4,n,at)) return d+at;
+        n=0; return nullptr;
+    }
     Ref root() const { return d ? object(root_) : Ref{0}; }
     unsigned items(Ref r) const { unsigned n,at; return body(r,0xa,n,at) ? n : 0; }
     Ref item(Ref r,unsigned i) const { unsigned n,at; return body(r,0xa,n,at) && i<n ? object(be(at+i*refSize,refSize)) : Ref{0}; }

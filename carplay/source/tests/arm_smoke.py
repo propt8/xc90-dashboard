@@ -12,10 +12,13 @@ spec.loader.exec_module(tile)
 
 class Window(tile.TileSim):
     def CreateFileMappingW(self,file,sa,access,hi,size,name,*args):
-        assert self.wstr(name)=='SensusCarPlayXC90Area25' and size>0x200000
+        assert self.wstr(name)=='SensusCarPlayXC90Area26' and size>0x200000
         self.area=self.alloc(size)
         # shared::Area up to check::Status. No simulated video or audio buffers.
-        self.status=self.area+0x200000+4*(6+3+64+1+8)
+        self.guide=self.area+0x200000+4*(6+3+64+1+8)
+        self.status=self.guide+8
+        self.saw_live=False
+        self.started=None
         return 0x500
     def MapViewOfFile(self,h,*args):
         assert h==0x500
@@ -29,6 +32,8 @@ class Window(tile.TileSim):
         if self.props.get('playing'):
             assert self.props['tripRange']==337 and self.props['apsCurrent']==90
             assert self.props['tripSync']==4
+            assert self.props['hudReading']==5 and self.saw_live,(self.props.get('hudReading'),self.saw_live,self.started,self.r32(self.guide),self.r32(self.guide+4))
+            print("ARM: live guidance expired independently of the receiver")
             if self.o.gps and not self.o.gps_refuses:
                 assert self.props['locationState']==3
             print("ARM: vehicle values and offline status verified")
@@ -36,6 +41,11 @@ class Window(tile.TileSim):
     def GetTickCount(self,*args):
         ms=super().GetTickCount(*args)
         if hasattr(self,"status"):
+            if self.started is None: self.started=ms
+            # The receiver starts after shared memory initialization, emits one turn, then freezes.
+            if ms-self.started<200:
+                self.wr(self.guide,struct.pack("<2I",(400<<8)|(12<<4)|6,self.started))
+            if self.props.get('hudReading')==102598: self.saw_live=True
             self.wr(self.status,struct.pack("<4I",0x36504353,1,ms,5))
             self.w32(self.status+27*4,1)
         return ms

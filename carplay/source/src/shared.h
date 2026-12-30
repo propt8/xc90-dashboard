@@ -12,6 +12,7 @@ struct Area {
     unsigned queue[6]; unsigned char ring[projection::Queue::Capacity];      // as queue.h reads it
     unsigned stop,wantMain,fingers,finger[64];           // fingers: how many were put; x | y<<10 | down<<20
     unsigned keys,key[8];                                // the car's buttons for the phone, put like the fingers: 3 play or pause, 4 next, 5 previous
+    unsigned guidance,guideAt; // advisory only. No road names or destination.
     check::Status status;
     Sound sound[2];                                      // the main one, and directions
     unsigned soundReady,soundError,source,taken,returned,gaps,cuts;      // source: what the car plays, as its own CarPlay is told (quiet.h). taken: how often another source took the car's sound away; returned: how often it came back on its own
@@ -40,7 +41,7 @@ static bool open() {
     auto create=lib ? (HANDLE(*)(HANDLE,void*,DWORD,DWORD,DWORD,const wchar_t*))GetProcAddressW(lib,L"CreateFileMappingW") : 0;
     auto map=lib ? (void*(*)(HANDLE,DWORD,DWORD,DWORD,DWORD))GetProcAddressW(lib,L"MapViewOfFile") : 0;
     if(!create || !map) return false;
-    HANDLE h=create(INVALID_HANDLE_VALUE,0,4,0,sizeof(Area),L"SensusCarPlayXC90Area25");
+    HANDLE h=create(INVALID_HANDLE_VALUE,0,4,0,sizeof(Area),L"SensusCarPlayXC90Area26");
     if(h && h!=INVALID_HANDLE_VALUE) area=(Area*)map(h,6,0,0,sizeof(Area));
     if(!area) ihu_log(L"[shared] no memory, error %u",GetLastError());
     return area!=0;
@@ -50,6 +51,7 @@ static bool open();
 #endif
 // ---- the receiver's side of the queue
 static void clear() {
+    __atomic_store_n(&area->guidance,0u,__ATOMIC_RELEASE);
     __atomic_store_n(&area->queue[0],0u,__ATOMIC_RELEASE);
     unsigned *r=(unsigned*)area->ring;
     for(unsigned i=0;i<sizeof area->ring/4;i++) r[i]=0;    // an old picture would be found again
