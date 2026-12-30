@@ -5,7 +5,7 @@ Item {
     property var host
     property int stripHeight: 48
     objectName: "xc90Panel"
-    property int mode: 0
+    property int mode: 1
     property bool expanded: mode===3
     property bool confirmHud: false
     property bool hudReady: host.hudOutput!==7 && (guide.stateCode===2 || guide.stateCode===3 || guide.stateCode===5 ||
@@ -14,9 +14,9 @@ Item {
                              (guide.problem===1 || guide.problem===2)
     property bool hudOn: (host.hudOutput>=1 && host.hudOutput<=3) || host.hudOutput===6
     onExpandedChanged: if(!expanded) confirmHud=false
-    property int videoY: mode===1 ? stripHeight : 0
+    property int videoY: stripHeight
     property int videoW: width
-    property int videoH: mode===0 ? Math.round(height*484/856) : height-videoY-(mode===2?24:0)
+    property int videoH: height-videoY
     property string syncLabel: host.tripSync===3 ? "Išsiųsta" : host.tripSync===4 ? "Neišsiųsta" :
                                host.tripSync===5 ? "Kartojama" : host.tripSync===0 ? "Laukiama" : "Siunčiama"
     // Tenths are a hypothesis for this XC90's APS unit 0 only. Keep the
@@ -28,7 +28,7 @@ Item {
     property bool estimating: host.fuelTenths<0 && estimatedFuel>0
     property bool showRange: host.fuelTenths<0 && !estimating && host.tripRange>=0
     property var values: [estimating ? estimatedFuel : host.fuelTenths, host.useTenths, host.regenTenths]
-    property var tripIcons: ["fuel.png", "clock.png", "road.png"]
+    property var tripIcons: ["road.png", "fuel.png", "clock.png"]
     property string elapsed: duration(host.tripSeconds)
     property string travelled: host.tripMetres<0 ? "—" : (host.tripMetres/1000).toFixed(1).replace(".",",")
     function two(n) { return (n<10 ? "0" : "") + n }
@@ -49,18 +49,9 @@ Item {
     function raw(n) { return n<0 ? "—" : ""+n }
     function select(next) {
         mode=next
-        host.probe([12,13,14,11][mode])
+        host.probe(expanded ? 11 : 13)
     }
-    onVisibleChanged: if(!visible && mode!==0) select(0)
-    Cockpit { id: cockpit; objectName: "cockpit"; panel: parent; visible: panel.mode===0 }
-    Rectangle {
-        objectName: "wideReturn"
-        visible: panel.mode===2
-        anchors.bottom: parent.bottom; width: parent.width; height: 24
-        color: "#0c1826"
-        Rectangle { anchors.centerIn: parent; width: 120; radius: 4; height: 7; color: "#add6ed" }
-        MouseArea { anchors.fill: parent; onClicked: panel.select(0) }
-    }
+    onVisibleChanged: if(!visible && expanded) select(1)
     Rectangle {
         objectName: "tripStrip"
         visible: panel.mode===1 || panel.expanded
@@ -75,7 +66,7 @@ Item {
             Repeater {
                 model: 3
                 delegate: Item {
-                    x: [0,256,488][index]; width: [256,232,218][index]; height: row.height
+                    x: [0,220,486][index]; width: [220,266,222][index]; height: row.height
                     Rectangle {
                         visible: index!==0; width: 1; height: 23
                         anchors.verticalCenter: parent.verticalCenter; color: "#64707b"
@@ -86,27 +77,27 @@ Item {
                         Text {
                             id: value
                             objectName: "value"+index
-                            font.pixelSize: index===0 ? 23 : 26; font.bold: true
-                            color: index===2 ? "#78efad" : "#f4f7fa"
-                            text: index===0 ? (host.tripRange<0 ? "—" : "Liko "+host.tripRange) :
-                                  index===1 ? panel.elapsed : panel.travelled
+                            font.pixelSize: index===1 ? 23 : 26; font.bold: true
+                            color: index===0 ? "#78efad" : "#f4f7fa"
+                            text: index===0 ? panel.travelled : index===1 ?
+                                  (host.tripRange<0 ? "—" : "Liko "+host.tripRange) : panel.elapsed
                         }
                         Text {
                             anchors.baseline: value.baseline; color: "#d2dbe2"
                             objectName: "unit"+index
-                            text: index===0 ? (host.rangeMiles ? "mi" : "km") : index===1 ? "" : "km"
+                            text: index===0 ? "km" : index===1 ? (host.rangeMiles ? "mi" : "km") : ""
                             font.pixelSize: 18
                         }
                     }
                 }
             }
             Text {
-                anchors.right: parent.right; anchors.rightMargin: 15
-                anchors.verticalCenter: parent.verticalCenter; color: "#dce6ee"
-                text: panel.expanded ? "×" : "⌄"; font.pixelSize: 32
+                x: 708; width: 36; anchors.verticalCenter: parent.verticalCenter
+                horizontalAlignment: Text.AlignHCenter; color: "#dce6ee"
+                text: panel.expanded ? "×" : "⌄"; font.pixelSize: 30
             }
+            MouseArea { anchors.fill: parent; onClicked: panel.select(panel.expanded ? 1 : 3) }
         }
-        MouseArea { anchors.fill: parent; onClicked: panel.select(0) }
     }
     Rectangle {
         objectName: "tripDetails"
@@ -143,6 +134,16 @@ Item {
             Text {
                 objectName: "rangeText"; x: 38; y: 365; color: "#eaf3fa"; font.pixelSize: 26
                 text: "Liko nuvažiuoti    "+(host.tripRange<0 ? "—" : host.tripRange+(host.rangeMiles ? " mi" : " km"))
+            }
+            Rectangle {
+                objectName: "mirrorButton"; x: 444; y: 354; width: 266; height: 50; radius: 14
+                color: host.mirroring ? "#087765" : "#233548"
+                Text { anchors.centerIn: parent; color: "white"; font.pixelSize: 21
+                    text: host.mirroring ? "Išjungti kopijavimą" : "Kopijuoti į skydelį" }
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: { var cmd=host.mirroring ? 26 : 25; panel.select(1); host.probe(cmd) }
+                }
             }
             Text {
                 objectName: "fuelNote"; x: 38; y: 409; font.pixelSize: 20; color: "#b1bfcc"

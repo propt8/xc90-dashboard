@@ -1,4 +1,4 @@
-"""Compile the actual preview shaders and check control cutouts in an ES 2 context."""
+"""Compile the actual CarPlay shaders and check full coverage in an ES 2 context."""
 import ctypes as C
 import sys, re, glfw
 
@@ -38,15 +38,10 @@ def pixel(x,y):
     p=(C.c_ubyte*4)()
     g.glReadPixels(x,483-y,1,1,0x1908,0x1401,p)
     return list(p)[:3]
-for mode in (0,1,2):
-    for zoom in (0,1):
-        g.glUniform1i(g.glGetUniformLocation(prog,b'previewMode'),mode)
-        g.glUniform1i(g.glGetUniformLocation(prog,b'zoomed'),zoom)
-        g.glClear(0x4000)
-        g.glDrawArrays(5,0,4)
-        assert pixel(100,300)!=[255]*3
-        for y in [65,169]:
-            assert (pixel(684,y)==[255]*3)==bool(mode)
-        assert g.glGetError()==0
-print("PASS: GL ES 2, both preview crops, full picture, controls and zoom")
+g.glClear(0x4000)
+g.glDrawArrays(5,0,4)
+for x,y in [(100,300),(684,65),(684,169),(0,0),(747,483)]:
+    assert pixel(x,y)!=[255]*3
+assert g.glGetError()==0
+print("PASS: GL ES 2, single CarPlay surface without preview cutouts")
 glfw.terminate()

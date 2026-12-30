@@ -45,15 +45,12 @@ update(nativeHost=1, activePane=1, full=1, placeX=10, placeY=56, placeWidth=748,
 video=item('carplay')
 def bounds():
     return (video.x(),video.y(),video.width(),video.height())
-assert bounds()==(0,0,748,484),bounds()
-assert item('cockpit').isVisible() and not item('tripStrip').isVisible()
+assert bounds()==(0,48,748,808),bounds()
+assert item('tripStrip').isVisible()
+assert not root.findChild(QQuickItem,'cockpit')
 # Real inputs from the collector. No synthetic scaled properties here.
 def fuel(value, label, details):
-    assert item("metric0").property("text")==value
-    assert item("metricUnit0").property("text")==label
     assert item("detailValue0").property("text")==details
-    assert item("metric0").width()+47 <= 249
-    assert item("metricUnit0").width() <= 249
     assert item("fuelNote").width() <= 672
 update(apsCurrent=0, apsMean=0, apsUnit=0, tripRange=320)
 fuel("320","Liko, km","—  l/100 km")
@@ -86,62 +83,15 @@ Item { anchors.fill: parent; clip: true; property alias photo: image.source
     layer.setProperty('photo',QUrl.fromLocalFile(os.environ['TEST_MAP_PHOTO']))
     update(musicActive=1)
 calls.clear()
-click(694,225)
-click(694,225)
-click(346,840)
-assert calls==[18,19,15],calls
-click(400,580)
-assert item('cockpit').property('tab')==1
-click(530,840)
-assert item('cockpit').property('tab')==2
-assert not item('cockpit').property('current')
-import json,datetime
-utc=datetime.datetime.now(datetime.timezone.utc).replace(minute=0,second=0,microsecond=0)
-def stamp(h): return (utc+datetime.timedelta(hours=h)).strftime('%Y-%m-%d %H:%M:%S')
-data=dict(place=dict(code="vilnius",name="Vilnius"),forecastType="long-term",forecastCreationTimeUtc=stamp(0),
-          forecastTimestamps=[dict(forecastTimeUtc=stamp(h),airTemperature=-2+h,windSpeed=3+h,totalPrecipitation=0.1*h) for h in range(5)])
-update(locationState=1,forecastJson=json.dumps(data))
-assert item('cockpit').property('sky')=='-2°'
-click(540,678)
-assert '6 m/s' in item('dashFooter').property('text')
-snap("weather.png")
-update(locationState=3, weatherError=1)
-assert "internet" in item("forecastStatus").property("text").lower()
-update(locationState=1, weatherError=0)
-# An API response can start at the next whole hour.
-update(forecastJson=json.dumps(dict(data,forecastTimestamps=data["forecastTimestamps"][1:])))
-assert item("cockpit").property("sky")=="-1°"
-update(locationState=3,forecastJson=json.dumps(data))
-assert item("cockpit").property("sky")=="—"
-update(locationState=1)
-update(forecastJson='{')
-assert item('cockpit').property('sky')=='—'
-update(forecastJson=json.dumps(dict(data,forecastCreationTimeUtc=stamp(-8))))
-assert item('cockpit').property('sky')=='—'
-if os.environ.get("TEST_METEO"):
-    update(forecastJson=Path(os.environ["TEST_METEO"]).read_text())
-    assert item('cockpit').property('sky')!='—'
-    snap("forecast-live.png")
-click(120,580)
-assert calls==[18,19,15] and item("cockpit").property('tab')==0
-QTest.mousePress(view,Qt.LeftButton,Qt.NoModifier,QPoint(450,700))
-QTest.mouseMove(view,QPoint(220,700))
-QTest.mouseRelease(view,Qt.LeftButton,Qt.NoModifier,QPoint(220,700))
-assert item('cockpit').property('tab')==1 and calls==[18,19,15]
-click(105,575)
-calls.clear()
-click(120,840)
-assert calls==[16,13] and item('tripStrip').isVisible() and bounds()==(0,48,748,808),calls
-assert root.property("playing")==1
 click(388,90)
-assert calls==[16,13,12] and item("cockpit").isVisible()
-click(694,121)
-assert bounds()==(0,0,748,832) and calls[-1]==14
-check_phone(757,887,747,807)
-click(380,900)
-assert item("cockpit").isVisible() and calls[-1]==12
-click(320,210)
-assert bounds()==(0,48,748,808) and calls[-1]==13
+assert calls==[11] and item("mirrorButton").isVisible()
+click(605,482)
+assert calls==[11,13,25] and video.isVisible(),calls
+update(mirroring=1)
+click(388,90)
+click(605,482)
+assert calls==[11,13,25,11,13,26] and video.isVisible(),calls
+update(mirroring=0)
 assert item('tripStrip').isVisible() and not item('tripDetails').isVisible()
 check_phone(10,104,0,0)
 check_phone(384,508,374,404)
@@ -150,28 +100,26 @@ def shown():
     return [item('value'+str(i)).property('text') for i in range(3)]
 assert shown()==['—']*3
 update(apsCurrent=32, apsMean=28, apsUnit=0, tripSync=3, tripCount=1, tripRange=340)
-assert shown()[0]!='3,2', 'raw fuel must not be interpreted as litres'
-assert item("unit0").property("text")=="km" and shown()[0]=="Liko 340"
+assert shown()[1]!='3,2', 'raw fuel must not be interpreted as litres'
+assert item("unit1").property("text")=="km" and shown()[1]=="Liko 340"
 update(rangeMiles=1)
-assert item("unit0").property("text")=="mi"
+assert item("unit1").property("text")=="mi"
 update(rangeMiles=0,tripRange=-1)
-assert shown()[0]=="—" and item("unit0").property("text")=="km"
+assert shown()[1]=="—" and item("unit1").property("text")=="km"
 update(tripRange=340)
 snap('no-units.png')
 update(fuelTenths=32, useTenths=184, regenTenths=21)
-assert shown()==['Liko 340','—','—']
+assert shown()==['—','Liko 340','—']
 update(tripSeconds=0,tripMetres=0)
-assert shown()==['Liko 340','00:00','0,0']
+assert shown()==['0,0','Liko 340','00:00']
 update(tripSeconds=502,tripMetres=12340)
-assert shown()==['Liko 340','08:22','12,3']
+assert shown()==['12,3','Liko 340','08:22']
 update(tripSeconds=3765,tripMetres=3560)
-assert shown()==['Liko 340','1:02:45','3,6']
-assert [item('unit'+str(i)).property('text') for i in range(3)]==['km','','km']
+assert shown()==['3,6','Liko 340','1:02:45']
+assert [item('unit'+str(i)).property('text') for i in range(3)]==['km','km','']
 assert view.grabWindow().copy(10,56,748,48).save(str(here/'out/strip-fixture.png'))
-click(388,90)
-assert view.grabWindow().copy(10,56,748,856).save(str(here/"out/dash-fixture.png"))
 calls.clear()
-click(383,701)
+click(388,90)
 assert item('tripDetails').isVisible() and calls==[11],calls
 assert not video.isVisible() and root.property('playing')==1
 click(300,600)
@@ -263,15 +211,13 @@ assert not item('hudArrow').isVisible() and 'paseno' in item('hudReading').prope
 update(hudReading=0)
 snap('details-fixture.png')
 click(720,80)
-assert calls==[11,12] and video.isVisible()
+assert calls==[11,13] and video.isVisible()
 update(fuelTenths=0, useTenths=0, regenTenths=0)
-assert shown()==['Liko 340','1:02:45','3,6']
+assert shown()==['3,6','Liko 340','1:02:45']
 update(tripSeconds=-1,tripMetres=-1)
 update(fuelTenths=-1,useTenths=-1,regenTenths=-1,tripRange=-1)
 assert shown()==['—']*3
-click(687,846)
-assert item('cockpit').property('tab')==3
-click(110,735)
+click(388,90)
 assert item('tripDetails').isVisible()
 update(playing=0, now=0)
 assert not item('tripStrip').isVisible() and not item('tripDetails').isVisible()
@@ -288,8 +234,6 @@ click(648,500)
 assert calls==[22,23]
 update(page=0,autoHud=0)
 update(now=1, playing=1,placeHeight=452,placeWidth=374)
-assert video.isVisible() and bounds()==(0,0,374,256),bounds()
-click(216,207)
 assert video.height()==404 and video.y()==48
 check_phone(197,306,375,405)
 update(full=0)

@@ -65,7 +65,7 @@ for full, box in ((1, (10, 56, 748, 856)), (0, (10, 200, 748, 397))):
             check_layout()
             calls.clear()
             if name == 'play':
-                press("carplay"); assert calls == [13], calls
+                assert find(root,"tripStrip").isVisible() and not calls, calls
                 calls.clear()
                 a, b = QPoint(10+100, 104+200), QPoint(10+300, 104+500)
                 QTest.mousePress(view, Qt.LeftButton, Qt.NoModifier, a); QTest.mouseMove(view, b); QTest.qWait(30); QTest.mouseRelease(view, Qt.LeftButton, Qt.NoModifier, b)

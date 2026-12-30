@@ -12,7 +12,7 @@ spec.loader.exec_module(tile)
 
 class Window(tile.TileSim):
     def CreateFileMappingW(self,file,sa,access,hi,size,name,*args):
-        assert self.wstr(name)=='XC90CarPlayArea60' and size>0x200000
+        assert self.wstr(name)=='XC90CarPlayArea65' and size>0x200000
         self.area=self.alloc(size)
         # shared::Area up to check::Status. No simulated video or audio buffers.
         self.guide=self.area+0x200000+4*(6+3+64+1+8)
@@ -40,8 +40,7 @@ class Window(tile.TileSim):
             assert bool(self.props.get('autoHud'))==expected and self.saw_permit==expected
             print("ARM: restored Auto HUD",expected,"issued permit",self.saw_permit)
             print("ARM: live guidance expired independently of the receiver")
-            if self.o.gps and not self.o.gps_refuses:
-                assert self.props['locationState']==3
+            assert not self.props.get('forecastJson')
             print("ARM: vehicle values and offline status verified")
         return super().q_hide_QWindow(*args)
     def GetTickCount(self,*args):

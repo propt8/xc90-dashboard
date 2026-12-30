@@ -136,8 +136,8 @@ try:
     # A second visit: paired already, everything on one line.
     l = Line(port); info = l.ask('GET', '/info', {'qualifier': ['txtAirPlay']}); auth(l); z = verify(l, car); info2 = l.ask('GET', '/info'); assert info == info2
     d = {x['type']: x for x in info['displays']}
-    a = d[111]['viewAreas'][0]['safeArea']; assert (a['originXPixels'], a['originYPixels'], a['widthPixels'], a['heightPixels']) == (88, 42, 464, 370), a
-    assert (d[110]['widthPixels'], d[110]['heightPixels'], d[111]['widthPixels'], d[111]['heightPixels']) == (748, 808, 640, 480) and d[111]['initialURL'].startswith('maps:')
+    assert list(d)==[110] and (d[110]['widthPixels'], d[110]['heightPixels'])==(748,808)
+    assert 'initialURL' not in d[110]
     assert info['features'] == 0x6144540380 and info['modes']['appStates'][1]['speechMode'] == -1.0 and len(info['audioFormats']) == 8 and all(x['type'] < 102 and x['audioOutputFormats'] < 0x1000 for x in info['audioFormats']) and len(info['hidDevices'][0]['hidDescriptor']) == 109
     icon = info['oemIcons'][0]; assert info['oemIconVisible'] is True and info['oemIconLabel'] == 'XC90 CarPlay' and icon['imageData'][:4] == b'\x89PNG' and struct.unpack('>II', icon['imageData'][16:24]) == (120, 120) == (icon['widthPixels'], icon['heightPixels'])
     l.ask('SETUP', 'rtsp://x/1', b'nope', 400); l.ask('SETUP', '/1', b'bplist00'+b'\xff'*60, 400)
@@ -145,7 +145,7 @@ try:
     hud=KIND==socket.AF_INET6
     s = l.ask('SETUP', '/1', {'timingPort': t.getsockname()[1], 'features': ['viewAreas', 'altScreen']+(['iAPChannel'] if hud else []), 'name': 'Private Name', 'keepAliveLowPower': True}, pieces=11)
     assert ('iAPChannel' in s['enabledFeatures'])==hud
-    assert 'altScreen' in s['enabledFeatures'] and s['keepAlivePort']
+    assert 'altScreen' not in s['enabledFeatures'] and s['keepAlivePort']
     q, a = t.recvfrom(99); assert len(q) == 32 and q[1] == 210 and a[1] == s['timingPort']; now = 0xEE00000012345678
     t.sendto(bytes([128, 211, 0, 7])+bytes(4)+q[24:]+struct.pack('>QQ', now, now), a)
     time.sleep(.2); t.sendto(bytes([128, 210, 0, 7])+bytes(20)+b'ABCDEFGH', a)
@@ -157,21 +157,6 @@ try:
     big = 17293822569102704642
     m = l.ask('SETUP', '/1', {'streams': [{'type': 110, 'streamConnectionID': big}]})['streams'][0]
     l.ask('RECORD', '/1')
-    said = [e.message() for _ in range(2)]; assert all(x[0] == 'POST /command RTSP/1.0' for x in said)
-    said = [plistlib.loads(x[2]) for x in said]; assert [x['type'] for x in said] == ['showUI', 'forceKeyFrame'] and said[0]['params'] == {'uuid': d[111]['uuid'], 'url': 'maps:/car/instrumentcluster?showCompass=no&showETA=yes&showSpeedLimit=user'} and d[111]['initialURL'] == said[0]['params']['url']
-    e.send(b'RTSP/1.0 200 OK\r\nCSeq: 1\r\nContent-Length: 0\r\n\r\nRTSP/1.0 200 OK\r\nCSeq: 2\r\n\r\n')
-    # Delayed HUD negotiation may overlap the 5-second cluster request.
-    # Verify both commands and keep them separate from the audio/HID checks.
-    map_request=said
-    event_message=e.message
-    def read_event():
-        msg=event_message()
-        if msg[0]=='POST /command RTSP/1.0' and plistlib.loads(msg[2])==map_request[0]:
-            keyframe=event_message()
-            assert keyframe[0]==msg[0] and plistlib.loads(keyframe[2])==map_request[1]
-            msg=event_message()
-        return msg
-    e.message=read_event
     if hud:
         from route_phone import setup_route
         setup_route(l,e,Line,z,hkdf)
@@ -186,15 +171,15 @@ try:
     assert fingers == [(1, 100, 200), (1, 310, 510), (0, 310, 510)] and {'type': 'forceKeyFrame', 'params': {'uuid': d[110]['uuid']}} in said, said
     keys = [x['hidReport'] for x in said if x['type'] == 'hidSendReport' and x['uuid'] == '2a2a2a2c']; assert keys == [b'\3', b'\0', b'\4', b'\0', b'\5', b'\0'], keys
     m = l.ask('SETUP', '/1', {'streams': [{'type': 111, 'streamConnectionID': 7}, {'type': 100, 'audioType': 'media', 'audioFormat': 0x800, 'streamConnectionID': 9}, {'type': 130}]})['streams']
-    assert [x['type'] for x in m] == [111, 100] and m[1]['streamConnectionID'] == 9
-    s2, n2 = stream(m[0]['dataPort'], z, 7, '640x480', spoil=True)
+    # A phone caching the previous display must not start another video stream.
+    assert [x['type'] for x in m] == [100] and m[0]['streamConnectionID'] == 9
     assert l.ask('POST', '/feedback') == {'streams': [{'type': 100, 'sampleRate': 44100}]}
     # Music: two channels, highest byte first. The third packet is lost, the fifth comes twice.
     def sound(port, id, n, seq, value, count):
         key = ChaCha20Poly1305(hkdf(z, f'DataStream-Salt{id}', 'DataStream-Output-Encryption-Key')); h = struct.pack('>BBHI4s', 128, 96, seq, 1000+n*count, b'ssrc')
         body = struct.pack(f'>{count}h', *[value+i for i in range(count)]); c = struct.pack('<Q', n); u.sendto(h+key.encrypt(bytes(4)+c, body, h[4:])+c, (HOME, port))
     u = socket.socket(KIND, socket.SOCK_DGRAM); u.bind((HOME, 0)); u.settimeout(5)
-    for n in (0, 1, 3, 4, 4): sound(m[1]['dataPort'], 9, n, (65534+n) & 65535, -300+1000*n, 704)
+    for n in (0, 1, 3, 4, 4): sound(m[0]['dataPort'], 9, n, (65534+n) & 65535, -300+1000*n, 704)
     time.sleep(.4); f = l.ask('POST', '/feedback')['streams'][0]
     assert f['streamConnectionID'] == 9 and f['sampleRate'] == 44100 and 1000 <= f['sampleTime'] < 60000 and f['timestamp'] % 2**64 > now, f
     l.ask('TEARDOWN', '/1', {'streams': [{'type': 100}]})
@@ -227,11 +212,11 @@ if hud:
     assert out.rsplit('TEST_HUD ',1)[1].startswith('0')
 else: assert 'TEST_HUD ' not in out and 'TEST_GLASS' not in out
 st = out.split('status ')[1]
-assert f'main {n1} 748x808 map {n2} 640x480 broken {n2} audio 6 ended 1' in st and 'paired 1 verified 1 chip 1 session 1 offers 1 live 1 events 1' in st, st
+assert f'main {n1} 748x808 map 0 0x0 broken 0 audio 6 ended 1' in st and 'paired 1 verified 1 chip 1 session 1 offers 1 live 1 events 1' in st, st
 p = struct.unpack('<3520h', open(work+'/data/sound', 'rb').read()[:7040]); music = lambda n: tuple(-300+1000*n+i for i in range(704))
 assert p[:1408] == music(0)+music(1) and p[1408:2112] == (0,)*704 and p[2112:3520] == music(3)+music(4) and all(x in out for x in ('borrowed from the phone: 1', 'gets its sound back: 1', 'taken from the phone: 1', 'way 2: 1', 'of the sound: 2, for good 1'))
 assert 'Private' not in out and my_id.decode() not in out
-for f, want in (('map', f'640,480,{n2}'), ('main', f'748,808,{n1}')):
+for f, want in (('main', f'748,808,{n1}'),):
     n = subprocess.check_output(['ffprobe', '-v', 'error', '-count_frames', '-show_entries', 'stream=nb_read_frames,width,height', '-of', 'csv=p=0', work+f'/data/{f}.h264']).decode().strip()
     assert n == want, (f, n, want)
 print('OK')

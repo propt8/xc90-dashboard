@@ -13,16 +13,35 @@ struct Window { int w,h; U first,second; int spare[8]; };       // EGL keeps its
 static Window window;
 static volatile U finished,drawn,code;
 
-// The phone draws for this very size. Read from photos of a V90: the gauges cover the
-// sides, so everything between 88 and 552 is seen, from line 34 to 414, right
-// above the thin line over the trip data. The picture goes under the gauges and ends at those lines. What the
-// phone writes on it stays a little inside (safeArea in session.h).
+// Both rendering paths take only the latest frame selected on the centre display.
 enum : U { Top=34, Lines=380 };
-static hw::Counter lastAt,connected;
+static hw::Counter connected;
+static volatile U received;
+static U selected,stamp,lastAt;
 static xc90::MapWatch watch;
+static bool nextFrame() {
+    auto &m=shared::area->preview;
+    if(!m.take(2,3)) return false;
+    bool ok=connected.get() && m.valid(GetTickCount());
+    if(ok) {
+        if(selected!=m.ticket) {
+            watch.seen=false;
+            memset(motion.pixels,0,W*H);
+            memset(motion.pixels+W*H,128,W*H/2);
+        }
+        m.fit(motion.pixels);
+        selected=m.ticket;
+        stamp=m.stamp;
+        lastAt=watch.frame(motion.pixels,W,H,stamp);
+        ++received;
+    }
+    m.done();
+    return ok;
+}
 static bool current() {
-    const U stamp=lastAt.get();
-    return connected.get() && xc90::MapWatch::live(GetTickCount(),stamp);
+    const U now=GetTickCount();
+    return connected.get() && (selected&1u) && selected==shared::area->preview.generation()
+        && now-stamp<xc90::Preview::MaxAge && xc90::MapWatch::live(now,lastAt);
 }
 static U draw() {
     HANDLE g=LoadLibraryW(L"GraphicsLib.dll"),e=LoadLibraryW(L"libEGL.dll"),s=LoadLibraryW(L"libGLESv2.dll");
@@ -120,12 +139,10 @@ static U draw() {
             // The last to flip before the display's beat is seen, so ours is given late, just in
             // time: a frame of the navigation in between has little time left to win.
             U wait=0,most=12,steady=0,beat=GetTickCount(),missed=0,between=0,mine=0;
-            motion.takes.put(1);
             while(!code && !finished) {
-                const bool fresh=motion.ready.get();
+                const bool fresh=nextFrame();
                 if(!current()) {
-                    if(fresh) motion.ready.put(0);
-                    if(!on) { Sleep(3); continue; }
+                    if(!on) { Sleep(connected.get() && shared::area->preview.enabled()?3:40); continue; }
                     on=false;
                     Disable(0xC11);
                     for(U k=0;k<3 && !code;k++) { Clear(0x4000); if(!SwapBuffers(display,surface)) code=9; }
@@ -139,7 +156,7 @@ static U draw() {
                 if(on && at.shown==last) ++same;
                 last=at.shown;
                 if(fresh) {
-                    const U vw=motion.outputWidth(),vh=motion.outputHeight();
+                    const U vw=W,vh=H;
                     for(U i=0;i<2;i++) {
                         const U format=i?0x190A:0x1909;
                         ActiveTexture(0x84C0+i);
@@ -164,7 +181,6 @@ static U draw() {
                 beat+=took;
                 if(on && took>20) { ++missed; steady=0; most=wait>2 ? wait-1 : 1; wait=wait>2 ? wait-2 : 0; }
                 else if(++steady>=30) { steady=0; if(wait<most) ++wait; else if(most<12 && frames%600<30) ++most; }
-                if(fresh) motion.ready.put(0);
                 if(!ok) { code=9; break; }
                 if(!on) ihu_log(L"[dim] map %u x %u on the driver display, GL error %u",width,height,glError());
                 on=true;
@@ -172,7 +188,6 @@ static U draw() {
                 // How often it got in between, for the report: it depends on what the display is set to.
                 if(frames%1800==0) ihu_log(L"[dim] %u frames, not seen %u, another in between %u, late by %u ms, beats missed %u, buffers %x %x",frames,same,between,wait,missed,at.shown,at.back);
             }
-            motion.takes.put(0);
             Disable(0xC11);
             // Transparent again. Never NGFX_Hide: the navigation uses the same switch.
             for(U k=0;k<3 && code!=9;k++) { Clear(0x4000); if(!SwapBuffers(display,surface)) code=10; }
@@ -195,14 +210,12 @@ static bool drawOwn() {
     auto start=e ? (U(*)(void*,int*,int*))GetProcAddressW(e,L"eglInitialize") : 0;
     if(display && start) start(display(0),0,0);
     if(!plane::lookUp()) return false;
-    motion.takes.put(1);
     bool good=true;
     while(good && !finished) {
-        const bool fresh=motion.ready.get();
+        const bool fresh=nextFrame();
         if(!current()) {
-            if(fresh) motion.ready.put(0);
             if(plane::open_) { ihu_log(L"[dim] map expired, display given back"); good=plane::close(); }
-            Sleep(4);
+            Sleep(connected.get() && shared::area->preview.enabled()?4:40);
             continue;
         }
         if(!fresh) {
@@ -210,16 +223,17 @@ static bool drawOwn() {
             Sleep(4);
             continue;
         }
-        good=plane::draw(motion.pixels,motion.outputWidth(),motion.outputHeight(),Top,Lines);
-        motion.ready.put(0);
+        good=plane::draw(motion.pixels,W,H,Top,Lines);
         if(good) { ++drawn; own=1; }
     }
-    motion.takes.put(0);
     own=good;
     for(int i=0;i<20 && !plane::close();i++) Sleep(100);
     return good;
 }
 static DWORD run(void*) {
+    // Do not initialise a second graphics context for a strip-only session.
+    while(!finished && (!connected.get() || !shared::area->preview.enabled())) Sleep(40);
+    if(finished) { finished=2; return 0; }
     ihu_log(L"[dim] starts");
     auto set=(BOOL(*)(HANDLE,int))GetProcAddressW(LoadLibraryW(L"coredll.dll"),L"CeSetThreadPriority");
     if(set) set((HANDLE)(size_t)0x41,245);                // 0x41: this thread
@@ -230,7 +244,6 @@ static DWORD run(void*) {
         code=draw();
     }
     ihu_log(L"[dim] end, code %u, frames %u",code,drawn);
-    motion.takes.put(0);
     finished=2;
     return code;
 }

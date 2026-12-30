@@ -64,19 +64,6 @@ static bool selfTest() {
     ihu_log(L"[receiver] sums %u, signature %u ms, pairing key %u, all %u ms",good,signedAt-t,started,GetTickCount()-t);
     return good && started;
 }
-// ---- the map's way into the decoder
-static volatile unsigned over;
-static bool mapOver() { return over; }
-static bool mapPaused() { return false; }
-static void mapWant() { __atomic_store_n(&session::wantMap,1u,__ATOMIC_RELEASE); }
-static const u8 *mapPeek(unsigned &n,unsigned &w,unsigned &h,bool boundary) {
-    if(boundary && session::flow.catchUp(GetTickCount())) mapWant();
-    const u8 *p=session::flow.peek(n);
-    if(!p) return 0;
-    if(projection::inspect(p,n).mask&projection::NalSps) { const auto s=projection::pictureSize(p,n); w=(unsigned)s.w; h=(unsigned)s.h; }
-    return p;
-}
-static void mapPop() { session::flow.pop(); }
 static bool leave;                                        // an update of this app waits
 static unsigned openWall() {
     unsigned e=wall::open();
@@ -112,7 +99,7 @@ static int work(bool byRadio) {
       DeleteFileW(file); }
     ihu_log_to_file(file);
     begun=GetTickCount();
-    ihu_log(L"[receiver] XC90 CarPlay 1.0.13-xc90.13%s, %u s after the radio",byRadio ? L", started by the radio" : L"",begun/1000);
+    ihu_log(L"[receiver] XC90 CarPlay 1.0.13-xc90.14%s, %u s after the radio",byRadio ? L", started by the radio" : L"",begun/1000);
     if(byRadio) ihu_log(L"[service] %u words, %s; its window was seen to open before: %u",(unsigned)service::argc,service::state==1 ? L"reported to the radio" : service::state ? L"NOT reported" : L"the radio's Qt does not come back",(unsigned)boot::proof);
     const bool old=boot::update();
     unsigned looked=begun,nowAt=0;
@@ -132,7 +119,7 @@ static int work(bool byRadio) {
     plane::begin(base);
     release::begin(base);
     fourth::begin(base); reopen::opens=fourth::opened; reopen::reload=fourth::reload; present::fourthTile=fourth::step; present::mediaTile=&fourth::media; present::ourNumber=&fourth::mine; present::list=choice::step; wheel::also=choice::listen; choice::begin(base);
-    HANDLE thread[4]={};
+    HANDLE thread[3]={};
     if(!status.problem) {
         const u8 *at=0;
         pairing::certificate(at);
@@ -140,16 +127,8 @@ static int work(bool byRadio) {
         for(int i=0;i<20 && e && !wall::engine && early() && !shared::area->stop;i++) { ihu_log(L"[receiver] the firewall is not there yet: %x",e); Sleep(3000); e=openWall(); }
         status.wall=e ? e : 1;
         session::begin(status);
-        hw::previewFrame=[](const hw::Byte *p,unsigned w,unsigned h) {
-            const unsigned now=GetTickCount();
-            const unsigned stamp=dim::watch.frame(p,w,h,now);
-            dim::lastAt.put(stamp);
-            if(shared::area && dim::connected.get() && xc90::MapWatch::live(now,stamp))
-                shared::area->preview.publish(p,w,h,stamp);
-        };
-        hw::source={mapOver,mapPaused,mapPeek,mapPop,mapWant};
         finder::status=&status; finder::door=session::port[session::Control];
-        DWORD (*const work[4])(void*)={finder::run,hw::run,dim::run,quiet::run};
+        DWORD (*const work[3])(void*)={finder::run,dim::run,quiet::run};
         if(sock::four) {
             // The phone hears of us over Bluetooth, from the other program.
             auto &a=shared::area->air;
@@ -158,7 +137,7 @@ static int work(bool byRadio) {
             __atomic_store_n(&a.known,1u,__ATOMIC_RELEASE);
         }
         // On the cable the phone is looked for in Bonjour, without it among the guests of the hotspot.
-        for(int i=0;i<4;i++) if(!(thread[i]=CreateThread(0,0,!i && sock::four ? call::run : work[i],0,0,0))) ihu_log(L"[receiver] no thread %d, error %u",i,GetLastError());
+        for(int i=0;i<3;i++) if(!(thread[i]=CreateThread(0,0,!i && sock::four ? call::run : work[i],0,0,0))) ihu_log(L"[receiver] no thread %d, error %u",i,GetLastError());
         HANDLE way=CreateThread(0,0,route::run,0,0,0),listen=CreateThread(0,0,wheel::run,0,0,0),told=CreateThread(0,0,present::run,0,0,0);
         HANDLE hudThread=windshield::start();
         while(!shared::area->stop) {
@@ -179,14 +158,17 @@ static int work(bool byRadio) {
             if(session::letGo) { session::letGo=0; release::asked=1; }
             if(session::carWanted) { session::carWanted=0; home::asked=1; }
             shared::area->source=quiet::source;
-            dim::connected.put(status.now && session::screen[1].line!=sock::None);
+            const auto &audio=shared::area->sound[0];
+            const bool available=!dim::code && status.now && session::screen.line!=sock::None && !(audio.on && audio.kind==2);
+            if(!available) shared::area->preview.stop();
+            dim::connected.put(available);
             status.step=status.now ? StepLive : status.joined ? StepJoined : status.phone ? StepPhone : StepWait;
             status.ms=t-begun;
-            status.decoded=hw::motion.decoded.get(); status.decoder=hw::ended.get(); status.drawn=dim::drawn; status.display=dim::code;
+            status.decoded=dim::received; status.decoder=0; status.drawn=dim::drawn; status.display=dim::code;
             shared::area->status=status;
         }
         if(!leave) ihu_log(L"[receiver] stopped by the app");
-        finder::stop=call::stop=over=1; route::over=1; quiet::shown=0; wheel::over=present::over=1;
+        finder::stop=call::stop=1; route::over=1; quiet::shown=0; wheel::over=present::over=1;
         session::finish();
         windshield::finish(hudThread);
         if(!dim::finished) dim::finished=1;
@@ -196,14 +178,14 @@ static int work(bool byRadio) {
         if(told) { if(WaitForSingleObject(told,3000)) ihu_log(L"[present] the radio does not answer"); CloseHandle(told); }
         quiet::over=1;
         // The display first: it is wiped before anything else goes.
-        for(int i=3;i>=0;i--) if(thread[i]) { if(WaitForSingleObject(thread[i],8000)) ihu_log(L"[receiver] thread %d does not end",i); CloseHandle(thread[i]); }
+        for(int i=2;i>=0;i--) if(thread[i]) { if(WaitForSingleObject(thread[i],8000)) ihu_log(L"[receiver] thread %d does not end",i); CloseHandle(thread[i]); }
         wall::close();
     }
     ihu_log(L"[receiver] end: problem %u, wall %x, shown %x, phone %u, asked %u, joined %u, paired %u, verified %u, chip %x",
             status.problem,status.wall,status.shown,status.phone,status.asked,status.joined,status.paired,status.verified,status.chip);
     ihu_log(L"[receiver] sessions %u, second screen %u, live %u, events %u, main %u (%u x %u), map %u (%u x %u), broken %u, sound %u",
             status.session,status.offers,status.live,status.events,status.main,status.mainWidth,status.mainHeight,status.map,status.mapWidth,status.mapHeight,status.broken,status.audio);
-    ihu_log(L"[receiver] map: decoded %u, decoder %x, drawn %u, display %u, dropped %u",status.decoded,status.decoder,status.drawn,status.display,session::flow.dropped);
+    ihu_log(L"[receiver] mirror: received %u, drawn %u, display %u",status.decoded,status.drawn,status.display);
     status.exported=stick::run(base);
     if(status.exported==1 && shared::area && status.drawn && !dim::own) {
         status.saving=1; shared::area->status=status;

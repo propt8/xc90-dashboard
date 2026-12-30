@@ -10,7 +10,7 @@
 #include "xc90/journey.h"
 #include "xc90/collector.h"
 #include "xc90/hud_log.h"
-#include "xc90/weather.h"
+#include "xc90/location.h"
 #include "xc90/aps_fuel.h"
 enum { SCREEN_W = 768, SCREEN_H = 1024 };
 
@@ -216,7 +216,7 @@ public:
     if(!journey.active || journey.session!=session) hudErrors.begin();
     if(!journey.due(session,now)) return;
     int x,y;
-    if(location.sample(&x,&y)) journey.fix(x,y,now);
+    if(location.sample(&x,&y,false)) journey.fix(x,y,now);
     set("tripSeconds",journey.seconds(now));
     set("tripMetres",journey.metres(now));
   }
@@ -235,28 +235,9 @@ public:
     const unsigned state=shared::area ? __atomic_load_n(&shared::area->hudState,__ATOMIC_ACQUIRE) : 0;
     if(wasAuto && windshield::fault(state)) changeAutoHud(false,true);
     hook::tick();
-    if(const char *json=weather::tick(on,stats.active && !stats.pending && !hudErrors.size,location.place)) {
-      // The API emits ASCII JSON with Unicode escapes. Reject other encodings.
-      const unsigned len=(unsigned)strlen(json);
-      auto wide=(ushort_t*)ihu_alloc(len*sizeof(ushort_t));
-      if(!wide) { weather::successful=false; weather::error=3; weather::loaded=nullptr; }
-      if(wide) {
-        bool valid=true;
-        for(unsigned i=0;i<len;++i) {
-          wide[i]=(unsigned char)json[i];
-          if(wide[i]>127) valid=false;
-        }
-        auto root=reinterpret_cast<QObject *>(view->rootObject());
-        if(valid && root) {
-          if(location.place!=weather::loaded) set("locationState",3);
-          root->setProperty("forecastJson",QVariant(QString::fromWCharArray(wide,(int)len)));
-        } else { weather::successful=false; weather::error=3; weather::loaded=nullptr; }
-        ihu_free(wide);
-      }
-    }
     if(!on) {
       if(shared::area) windshield::automatic(*shared::area,autoHud.enabled,false,0);
-      if(stats.active) { set("hudReading",0); set("hudOutput",0); stats.end(); set("locationState",0); }
+      if(stats.active) { set("hudReading",0); set("hudOutput",0); stats.end(); }
       // A clear can fail just after the view is hidden.
       if(state==windshield::ClearFailed)
           hudErrors.record(xc90::HudLog::ClearFailed,journey.active ? GetTickCount()-journey.start : 0,wasAuto,0,state);
@@ -280,8 +261,6 @@ public:
     set("hudReading",(int)guide);
     if(!stats.active) stats.begin();
     if(stats.due()) {
-      set("weatherError",weather::requested==location.place ? weather::error : 0);
-      set("locationState",location.state==1 && weather::loaded!=location.place ? 3 : location.state);
       trip::Record r{};
       int status=trip::snapshot(r);
       stats.sample(status,r,aps::read(g_base));
@@ -307,17 +286,15 @@ public:
   }
   int lastSync=-1,lastHudSync=-1;
   unsigned lastCount=0;
+  bool mirrorShown=false;
   void watch() {
     const bool on=shared::area && running==1 && shown && last.state==FULL && shared::area->status.now && !hw::ended.get() && !hw::broken.get();
     if(on!=(watching.get()!=0)) { watching.put(on); hw::motion.takes.put(on); set("playing",on); if(!on) view->as<QQuickWindow>()->update(); ihu_log(on ? L"[host] CarPlay on the screen" : L"[host] CarPlay off the screen, %u pictures drawn",hw::motion.drawn.get()); }
     trackJourney();
     tripTick(on);
-    if(on) {
-      const unsigned expire=hw::mapExpiry.get();
-      const bool dashboard=xc90::display.mode()==xc90::Display::Dashboard;
-      if(hw::motion.ready.get() || (dashboard && (shared::area->preview.ready() ||
-          (expire && (int)(GetTickCount()-expire)>=0)))) view->as<QQuickWindow>()->update();
-    }
+    if(on && hw::motion.ready.get()) view->as<QQuickWindow>()->update();
+    const bool mirror=on && shared::area->preview.enabled();
+    if(mirror!=mirrorShown) { mirrorShown=mirror; set("mirroring",mirror); }
     const int bad=(int)(hw::broken.get() ? hw::broken.get() : hw::ended.get()&0xffff);
     if(bad!=mainError) { mainError=bad; set("mainError",bad); }
   }

@@ -3,12 +3,10 @@
 namespace hw {
 // Called only by the direct afterRendering connection. Repaint the last
 // texture even between decoder callbacks since Qt clears its framebuffer.
-static Counter mapExpiry;
 static Rect where;                                       // of the picture, from the lower left corner
 static Counter broken;
 static U paint() {
-    static U program, tex[4], width, height;
-    static bool haveMap;
+    static U program, tex[2], width, height;
     bool playing=motion.active.get() && !source.paused() && !broken.get();
     if(!program && (!playing || !motion.ready.get())) return 0;
     static HANDLE lib=LoadLibraryW(L"libGLESv2.dll");
@@ -52,7 +50,7 @@ static U paint() {
 #undef SP_GL
 #undef SP_WIDE
     if(!playing) {
-        DeleteTextures(4,tex); haveMap=false; mapExpiry.put(0); DeleteProgram(program); program=0;
+        DeleteTextures(2,tex); DeleteProgram(program); program=0;
         return 0;
     }
     bool init=!program;
@@ -65,18 +63,7 @@ static U paint() {
             "attribute vec2 p; varying mediump vec2 uv; void main(){gl_Position=vec4(p,0.,1.);uv=p*vec2(.5,-.5)+.5;}",
             // The phone sends full range, BT.601.
             "precision mediump float; varying mediump vec2 uv; uniform sampler2D luma,chroma;"
-            "uniform int previewMode; uniform int zoomed;"
-            "void main(){vec2 st=uv;"
-            "if(previewMode!=0){"
-            // Keep the Qt buttons visible above the map, including rounded corners.
-            "vec2 pt=uv*vec2(748.,484.);"
-            "vec2 d=vec2(abs(pt.x-684.),min(abs(pt.y-65.),abs(pt.y-169.)));"
-            "vec2 outside=max(d-vec2(19.),vec2(0.));"
-            "if(dot(outside,outside)<676.) discard;"
-            "if(previewMode==1) st.y=.025+uv.y*.863;"
-            "else st.y=.238+uv.y*.599;"
-            "if(zoomed!=0) st=(st-vec2(.5,.64))*.75+vec2(.5,.64);"
-            "}float y=texture2D(luma,st).r;"
+            "void main(){vec2 st=uv;float y=texture2D(luma,st).r;"
             "vec2 c=texture2D(chroma,st).ra-.50196;"
             "gl_FragColor=vec4(y+1.402*c.y,y-.344*c.x-.714*c.y,y+1.772*c.x,1.);}"};
         for(U i=0;i<2;i++) {
@@ -87,7 +74,7 @@ static U paint() {
         BindAttribLocation(program,0,"p"); LinkProgram(program);
         int linked=0; GetProgramiv(program,0x8B82,&linked);
         if(!linked) { DeleteProgram(program); program=0; return 135; }
-        GenTextures(4,tex);
+        GenTextures(2,tex);
     }
     const U texture=0xDE1, array=0x8892, unit=0x84C0;
     int viewport[4],prev,active,bound[2],buffer,align;
@@ -115,34 +102,12 @@ static U paint() {
     }
     width=vw; height=vh;
     const unsigned mode=xc90::display.mode();
-    const bool dash=mode==xc90::Display::Dashboard;
-    auto &map=shared::area->preview;
-    U now=GetTickCount();
-    if(haveMap && (int)(now-mapExpiry.get())>=0) { haveMap=false; mapExpiry.put(0); }
-    if(dash && map.take(2,3)) {
-        if(now-map.stamp<3000) {
-            for(U i=0;i<2;++i) {
-                U fmt=i?0x190A:0x1909;
-                ActiveTexture(unit+i); BindTexture(texture,tex[i+2]);
-                if(!haveMap) {
-                    for(U k=0;k<4;k++) TexParameteri(texture,0x2800+k,k<2?0x2601:0x812F);
-                    TexImage2D(texture,0,fmt,640>>i,480>>i,0,fmt,0x1401,0);
-                }
-                TexSubImage2D(texture,0,0,0,640>>i,480>>i,fmt,0x1401,map.pixels+i*640*480);
-            }
-            mapExpiry.put(map.stamp+3000);
-            haveMap=true;
-        }
-        map.done();
-    }
-    if(dash && haveMap) for(U i=0;i<2;++i) { ActiveTexture(unit+i); BindTexture(texture,tex[i+2]); }
-    Uniform1i(GetUniformLocation(program,"previewMode"),dash?(haveMap?1:2):0);
-    Uniform1i(GetUniformLocation(program,"zoomed"),__atomic_load_n(&xc90::display.zoom,__ATOMIC_ACQUIRE));
+    if(upload) shared::area->preview.publish(motion.pixels,vw,vh,GetTickCount());
     static const float corners[]={-1,-1,1,-1,-1,1,1,1};
     BindBuffer(array,0); EnableVertexAttribArray(0);
     VertexAttribPointer(0,2,0x1406,0,0,corners);
     // Keep consuming and uploading frames while the local panel is open.
-    // The receiver, audio and independent driver map continue normally.
+    // The receiver, audio and selected map continue normally.
     const Rect video=xc90::Display::viewport(where,mode);
     if(mode!=xc90::Display::Details && video.h>0 && video.w>0) {
         Viewport(video.x,video.y,video.w,video.h);

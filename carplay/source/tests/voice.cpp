@@ -132,30 +132,19 @@ static void mediaTest() {
     assert(xc90::display.command(11,true) && !xc90::display.showVideo());
     assert(xc90::display.command(0x1100000,true) && area->fingers==touches);
     assert(loud_() && opened_==0 && area->taken==told7);
-    assert(xc90::display.command(12,true) && xc90::display.showVideo());
+    assert(xc90::display.command(13,true) && xc90::display.showVideo());
     assert(loud_() && named_[0]==opensBefore && area->taken==told7 && area->keys==keys && !area->stop);
     struct Rect { int x,y,w,h; };
     const Rect pane={10,112,748,856};
-    auto dashboard=xc90::Display::viewport(pane,xc90::display.mode());
-    assert(dashboard.x==10 && dashboard.y==484 && dashboard.w==748 && dashboard.h==484);
-    assert(xc90::display.command(0x1100000,true) && area->fingers==touches);
-    assert(xc90::display.command(18,true) && xc90::display.zoom==1);
-    assert(xc90::display.command(19,true) && xc90::display.zoom==0);
-    assert(xc90::display.command(14,true));
-    auto wide=xc90::Display::viewport(pane,xc90::display.mode());
-    assert(wide.y==136 && wide.h==832);
-    assert(xc90::display.command(13,true));
+    assert(xc90::display.command(25,true) && area->preview.enabled());
+    assert(xc90::display.command(26,true) && !area->preview.enabled());
+    assert(xc90::display.command(25,false) && !area->preview.enabled());
     auto strip=xc90::Display::viewport(pane,xc90::display.mode());
     assert(strip.y==112 && strip.h==808);
     assert(loud_() && named_[0]==opensBefore && area->keys==keys && !area->stop);
-    const unsigned requests=area->playerRequests;
-    assert(xc90::display.command(16,true) && area->playerRequests==requests); // not on the dashboard
-    assert(xc90::display.command(12,true));
-    assert(xc90::display.command(16,false) && area->playerRequests==requests);
-    assert(xc90::display.command(16,true) && area->keys==keys && area->playerRequests==requests+1);
-    assert(xc90::display.command(13,true));
-    assert(loud_() && named_[0]==opensBefore && area->taken==told7 && !area->stop);
+    assert(xc90::display.command(25,true) && area->preview.enabled());
     assert(xc90::display.command(0x1100000,true) && area->fingers==touches+1);
+    assert(!area->preview.enabled());
     assert(xc90::display.command(0x1000000,true) && area->fingers==touches+2);
     fwprintf(stdout,L"XC90 details: music on the same output through open and close\n");
     // The output stands still while our window is opened anew, longer than a second: it is asked back, and the music goes on there
