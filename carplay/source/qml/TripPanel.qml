@@ -138,8 +138,8 @@ Item {
             Rectangle {
                 objectName: "mirrorButton"; x: 444; y: 354; width: 266; height: 50; radius: 14
                 color: host.mirroring ? "#087765" : "#233548"
-                Text { anchors.centerIn: parent; color: "white"; font.pixelSize: 21
-                    text: host.mirroring ? "Išjungti kopijavimą" : "Kopijuoti į skydelį" }
+                Text { objectName: "turnLabel"; anchors.centerIn: parent; color: "white"; font.pixelSize: 21
+                    text: host.mirroring ? "Slėpti posūkį" : "Posūkis skydelyje" }
                 MouseArea {
                     anchors.fill: parent
                     onClicked: { var cmd=host.mirroring ? 26 : 25; panel.select(1); host.probe(cmd) }
@@ -206,7 +206,7 @@ Item {
                 }
                 MouseArea {
                     anchors.fill: parent
-                    onClicked: if(panel.retryLink) host.probe(24); else if(host.autoHud) host.probe(23); else if(panel.hudOn) host.probe(21); else panel.confirmHud=true
+                    onClicked: { if(panel.retryLink) host.probe(24); else if(host.autoHud) host.probe(23); else if(panel.hudOn) host.probe(21); else panel.confirmHud=true }
                 }
             }
             Rectangle { x: 38; y: 676; width: 672; height: 1; color: "#2b3846" }

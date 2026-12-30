@@ -4,7 +4,7 @@ namespace hw {
 // Called only by the direct afterRendering connection. Repaint the last
 // texture even between decoder callbacks since Qt clears its framebuffer.
 static Rect where;                                       // of the picture, from the lower left corner
-static Counter broken;
+static Counter broken,tile,across;                       // across: how much of the width is shown (shared.h)
 static U paint() {
     static U program, tex[2], width, height;
     bool playing=motion.active.get() && !source.paused() && !broken.get();
@@ -26,6 +26,9 @@ static U paint() {
     SP_GL(UseProgram,void,U);
     SP_GL(GetUniformLocation,int,U,const char*);
     SP_GL(Uniform1i,void,int,int);
+    SP_GL(Uniform2fv,void,int,int,const float*);
+    SP_GL(Uniform3fv,void,int,int,const float*);
+    SP_GL(Uniform4fv,void,int,int,const float*);
     SP_GL(GenTextures,void,int,U*);
     SP_GL(DeleteTextures,void,int,U*);
     SP_GL(ActiveTexture,void,U);
@@ -60,12 +63,17 @@ static U paint() {
         program=CreateProgram();
         if(!program) return 135;
         const char *src[]={
-            "attribute vec2 p; varying mediump vec2 uv; void main(){gl_Position=vec4(p,0.,1.);uv=p*vec2(.5,-.5)+.5;}",
+            "attribute vec2 p; \n#ifdef GL_FRAGMENT_PRECISION_HIGH\nvarying highp vec2 uv,at;\n#else\nvarying mediump vec2 uv,at;\n#endif\nuniform vec2 crop; void main(){gl_Position=vec4(p,0.,1.);at=p;uv=(p*vec2(.5,-.5)+.5)*crop;}",
             // The phone sends full range, BT.601.
-            "precision mediump float; varying mediump vec2 uv; uniform sampler2D luma,chroma;"
-            "void main(){vec2 st=uv;float y=texture2D(luma,st).r;"
-            "vec2 c=texture2D(chroma,st).ra-.50196;"
-            "gl_FragColor=vec4(y+1.402*c.y,y-.344*c.x-.714*c.y,y+1.772*c.x,1.);}"};
+            "\n#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float; varying highp vec2 uv,at;\n#else\nprecision mediump float; varying mediump vec2 uv,at;\n#endif\n"
+            "uniform sampler2D luma,chroma; uniform vec3 bend; uniform vec4 last;"
+            // last: the middle of the last point that is shown, of luma and of chroma. What lies behind it must not shine through
+            // bend: half the width and height in radii of the corners, and one line of the screen in them; 0, 0, 1: not rounded
+            "void main(){float y=texture2D(luma,min(uv,last.xy)).r;"
+            "vec2 c=texture2D(chroma,min(uv,last.zw)).ra-.50196;"
+            "gl_FragColor=vec4(y+1.402*c.y,y-.344*c.x-.714*c.y,y+1.772*c.x,1.);"
+            "float d=length(max((abs(at)-1.)*bend.xy+1.,0.));"
+            "gl_FragColor.rgb*=bend.x>0.?clamp((1.-d)/bend.z+.5,0.,1.):1.;}"};
         for(U i=0;i<2;i++) {
             U shader=CreateShader(i?0x8B30:0x8B31);
             ShaderSource(shader,1,src+i,0); CompileShader(shader);
@@ -89,6 +97,16 @@ static U paint() {
     for(U i=0;i<6;i++) GetVertexAttribiv(0,keys[i],attr+i);
     GetVertexAttribPointerv(0,0x8645,&ptr);
     UseProgram(program);
+    // The compact area starts at (0,0). Some phones keep encoding the whole canvas.
+    // On the whole screen exactly one point of the picture for one of the screen, as without the tile: half a point less made it soft (logi70)
+    const bool small=tile.get()!=0,both=vw==shared::Canvas || small;
+    const U cut=!small && vw==shared::Canvas && across.get() && across.get()<vw ? across.get() : vw,low=small && vh==shared::MainHeight ? (U)shared::TileHeight : vh;
+    const float crop[]={(float)cut/vw,(float)low/vh},last[]={(cut-.5f)/vw,(low-.5f)/vh,(cut-1.f)/vw,(low-1.f)/vh};
+    // The phone rounds its corners itself, 44 lines of a picture 748 wide. A little less, for the case that it does not do it in one of the layouts
+    const float radius=small ? 33.f : 40.f;
+    const float bend[]={both ? where.w/2/radius : 0.f,both ? where.h/2/radius : 0.f,1/radius};
+    // The IHU uses softfp. Pass a pointer so the driver and the compiler agree.
+    Uniform2fv(GetUniformLocation(program,"crop"),1,crop); Uniform3fv(GetUniformLocation(program,"bend"),1,bend); Uniform4fv(GetUniformLocation(program,"last"),1,last);
     bool upload=motion.ready.get();
     for(U i=0;i<2;i++) {
         ActiveTexture(unit+i); GetIntegerv(0x8069,bound+i); BindTexture(texture,tex[i]);
@@ -102,13 +120,13 @@ static U paint() {
     }
     width=vw; height=vh;
     const unsigned mode=xc90::display.mode();
-    if(upload) shared::area->preview.publish(motion.pixels,vw,vh,GetTickCount());
+    if(upload && !small) shared::area->preview.publish(motion.pixels,vw,vh,GetTickCount());
     static const float corners[]={-1,-1,1,-1,-1,1,1,1};
     BindBuffer(array,0); EnableVertexAttribArray(0);
     VertexAttribPointer(0,2,0x1406,0,0,corners);
     // Keep consuming and uploading frames while the local panel is open.
     // The receiver, audio and selected map continue normally.
-    const Rect video=xc90::Display::viewport(where,mode);
+    const Rect video=small ? where : xc90::Display::viewport(where,mode);
     if(mode!=xc90::Display::Details && video.h>0 && video.w>0) {
         Viewport(video.x,video.y,video.w,video.h);
         DrawArrays(5,0,4);

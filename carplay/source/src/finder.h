@@ -20,8 +20,9 @@ enum { Refs=6 };
 static Ref ref[Refs];                                     // announced, looking, the phone's port, its address, looking for receivers, one of them
 static char name[300],kind[100],domain[300],host[300];
 static DWORD card;
+static unsigned foundAt;                                  // when the phone appeared
 static unsigned farPort,stage;                            // 0 no phone, 1 its name, 2 its port asked, 3 known, 4 address asked, 5 all known
-static sock::Address phone;
+static sock::Address phone,other;                         // other: over IPv4, for a phone that tells no IPv6
 static void copy(char *to,const char *s,unsigned room) { unsigned i=0; for(;s && s[i] && i+1<room;i++) to[i]=s[i]; to[i]=0; }
 static void drop(int i) { if(ref[i]) api.close(ref[i]); ref[i]=0; }
 static void onAnnounce(Ref,DWORD,int e,const char*,const char*,const char*,void*) { status->shown=e ? 0x10000u|(unsigned)(e&0xffff) : 1; ihu_log(L"[bonjour] our receiver: %d",e); }
@@ -30,16 +31,25 @@ static void onFound(Ref,DWORD flags,DWORD at,int e,const char *n,const char *k,c
     ihu_log(L"[bonjour] the phone %s, card %u",flags&2?L"appears":L"goes",(unsigned)at);
     if(!(flags&2)) { if(at==card) stage=0; return; }
     copy(name,n,sizeof name); copy(kind,k,sizeof kind); copy(domain,d,sizeof domain);
-    card=at; stage=1; status->phone=1;
+    card=at; stage=1; status->phone=1; foundAt=GetTickCount(); memset(&other,0,sizeof other);
 }
 static void onPort(Ref,DWORD,DWORD,int e,const char*,const char *h,unsigned short port,unsigned short,const unsigned char*,void*) {
     if(e) { ihu_log(L"[bonjour] the phone's port: %d",e); stage=1; return; }
     copy(host,h,sizeof host);
     farPort=(unsigned)(port&255)<<8|port>>8;
+    ihu_log(L"[bonjour] the phone's port is known, after %u ms",GetTickCount()-foundAt);
     if(stage==2) stage=3;
 }
-static void onAddress(Ref,DWORD,DWORD,int e,const char*,const unsigned char *a,DWORD,void*) {
-    if(e || !a || a[0]!=23) { if(e) ihu_log(L"[bonjour] the phone's address: %d",e); return; }
+// Every answer is told, by its kind only.
+static void onAddress(Ref,DWORD flags,DWORD at,int e,const char*,const unsigned char *a,DWORD,void*) {
+    static unsigned lines;
+    const unsigned family=a ? a[0] : 0;
+    const wchar_t *kind=e || !a ? L"none" : family==23 ? a[8]==0xfe ? L"IPv6 of the cable" : (a[8]&0xfe)==0xfc ? L"IPv6, private" : L"IPv6" :
+        family==2 ? a[4]==169 && a[5]==254 ? L"IPv4 of the cable" : L"IPv4" : L"unknown";
+    if(lines<60) { ++lines; ihu_log(L"[bonjour] the phone's address: %s, family %u, %s, card %u, error %d, after %u ms",kind,family,flags&2?L"comes":L"goes",(unsigned)at,e,GetTickCount()-foundAt); }
+    if(e || !a || !(flags&2)) return;
+    if(family==2) { memset(&other,0,sizeof other); other.b[0]=2; memcpy(other.b+4,a+4,4); return; }
+    if(family!=23) return;
     if(stage>=5 && phone.b[8]==0xfe) return;              // the one on the cable itself is the best
     phone=sock::any();
     memcpy(phone.b+8,a+8,16);
@@ -50,14 +60,22 @@ static void onAddress(Ref,DWORD,DWORD,int e,const char*,const unsigned char *a,D
     stage=5;
 }
 // The receivers the phone can see: ours, and the car's own, which has another number.
-static char receivers[4][300];
-static unsigned found,asked_,cardOf[4];
+enum { Receivers=8 };
+static char receivers[Receivers][300];
+static unsigned found,asked_,cardOf[Receivers];
+static unsigned ourCard[Receivers],ourCards;              // where Bonjour shows our own one
+static bool shownOn(unsigned at) { for(unsigned i=0;i<ourCards;i++) if(ourCard[i]==at) return true; return false; }
 static volatile unsigned known;                           // the number of the car's own
 static u8 factory[6];
 static void onReceiver(Ref,DWORD flags,DWORD at,int e,const char *n,const char*,const char*,void*) {
     if(e) { ihu_log(L"[bonjour] looking for receivers: %d",e); return; }
     ihu_log(L"[bonjour] a receiver %s, card %u",flags&2?L"appears":L"goes",(unsigned)at);
-    if((flags&2) && found<4) { copy(receivers[found],n,sizeof receivers[0]); cardOf[found++]=at; }
+    // Ours by its name; Bonjour puts a number behind it if there are two.
+    if(n && strlen(n)>=sizeof session::Name-1 && !memcmp(n,session::Name,sizeof session::Name-1)) {
+        if(flags&2) { if(!shownOn(at) && ourCards<Receivers) ourCard[ourCards++]=at; }
+        else for(unsigned i=0;i<ourCards;i++) if(ourCard[i]==at) { ourCard[i]=ourCard[--ourCards]; break; }
+    }
+    if((flags&2) && found<Receivers) { copy(receivers[found],n,sizeof receivers[0]); cardOf[found++]=at; }
 }
 static void onRecord(Ref,DWORD,DWORD at,int e,const char*,const char*,unsigned short port,unsigned short size,const unsigned char *t,void*) {
     if(e) { ihu_log(L"[bonjour] a receiver's record: %d",e); return; }
@@ -135,13 +153,13 @@ static bool ask(const u8 *mac) {
     const bool good=code>=200 && code<300;
     // A yes stays, whatever comes later.
     if(good || status->asked<200 || status->asked>=300) status->asked=code ? code : 1;
-    ihu_log(L"[bonjour] asked the phone to connect: %u",code);
+    ihu_log(L"[bonjour] asked the phone to connect: %u%s",code,phone.b[0]==2?L", over IPv4":L"");
     return good;
 }
-static void announce() {
+static void announce(DWORD on=0) {                        // on: one card, 0 for all
     static unsigned char txt[600];
     const unsigned n=record(txt);
-    const int e=api.announce(&ref[0],0,0,session::Name,"_airplay._tcp",0,0,(unsigned short)(door>>8|(door&255)<<8),(unsigned short)n,txt,(void*)onAnnounce,0);
+    const int e=api.announce(&ref[0],0,on,session::Name,"_airplay._tcp",0,0,(unsigned short)(door>>8|(door&255)<<8),(unsigned short)n,txt,(void*)onAnnounce,0);
     if(e) { ref[0]=0; onAnnounce(0,0,e,0,0,0,0); }
 }
 // The phone says yes and does not come? Then: 1. is asked to go to the car's own receiver, whose
@@ -165,18 +183,45 @@ static DWORD run(void*) {
     };
     begin();
     unsigned asked=0,tries=0,stopped=0,pause=0,since=0,looked=0;
+    unsigned step=0,ports=0,places=0,shownAt=0,seenAt=0,again=0,wall4=0; bool one=false;      // step: when the port or the address was asked for
+    // The factory receiver may not call the phone to itself while we are at it.
+    auto shut=[&](const wall::Guid &way) { wall::rule(way,6,false,farPort,1,false); };
     while(!stop) {
         begin();
         sock::S list[Refs]; unsigned char ready[Refs];
         for(int i=0;i<Refs;i++) list[i]=ref[i] ? (sock::S)api.socket(ref[i]) : sock::None;
         if(sock::wait(list,Refs,ready,100)>0) for(int i=0;i<Refs;i++) if(ready[i] && ref[i] && (e=api.process(ref[i]))) { ihu_log(L"[bonjour] line %d ends: %d",i,e); drop(i); }
-        if(stage==0) { drop(2); drop(3); tries=0; asked=0; memset(&phone,0,sizeof phone); }
-        if(stage==1) { drop(2); drop(3); stage=2; if((e=api.resolve(&ref[2],0,card,name,kind,domain,(void*)onPort,0))) { ref[2]=0; ihu_log(L"[bonjour] port: %d",e); stage=1; Sleep(500); } }
+        if(stage==0) {
+            drop(2); drop(3); tries=0; asked=0; ports=places=again=0; memset(&phone,0,sizeof phone);
+            if(one) { one=false; drop(0); announce(); }
+        }
+        if(stage==1) { drop(2); drop(3); stage=2; step=GetTickCount(); if((e=api.resolve(&ref[2],0,card,name,kind,domain,(void*)onPort,0))) { ref[2]=0; ihu_log(L"[bonjour] port: %d",e); stage=1; Sleep(500); } }
         if(stage==3) {
             stage=4;
-            // The factory receiver may not call the phone to itself while we are at it.
-            if(stopped!=farPort && wall::lets) { stopped=farPort; wall::rule(wall::Out6,6,false,farPort,1,false); }
-            if((e=api.address(&ref[3],0,card,2,host,(void*)onAddress,0))) { ref[3]=0; ihu_log(L"[bonjour] address: %d",e); stage=3; Sleep(500); }
+            step=GetTickCount();
+            if(stopped!=farPort && wall::lets) { stopped=farPort; shut(wall::Out6); }
+            // Both kinds, as the factory receiver does; if that is not taken, the other ways to say it: 0 both, 2 IPv6 only.
+            static const DWORD kinds[]={3,0,2};
+            const DWORD kind=kinds[places++%3];
+            if((e=api.address(&ref[3],0,card,kind,host,(void*)onAddress,0))) { ref[3]=0; ihu_log(L"[bonjour] address, kind %u: %d",(unsigned)kind,e); stage=3; Sleep(500); }
+        }
+        // Only an IPv4 address after a while: then by that. An IPv6 one that comes later takes its place.
+        if(stage==4 && other.b[0]==2 && GetTickCount()-step>3000) {
+            phone=other; sock::setPort(phone,farPort);
+            if(wall4!=farPort && wall::lets) { if(!wall4) wall::rule(wall::Out4,6,true,FirstPort,Ports,true); wall4=farPort; shut(wall::Out4); }
+            ihu_log(L"[bonjour] the phone tells an IPv4 address only");
+            stage=5;
+        }
+        // No answer: asked again, every third time from the port on.
+        if(stage==2 && GetTickCount()-step>10000 && ports<60) { ++ports; ihu_log(L"[bonjour] no port yet, asked again (%u), our receiver on this card: %u",ports,(unsigned)shownOn(card)); stage=1; }
+        if(stage==4 && GetTickCount()-step>8000 && places<60) { ihu_log(L"[bonjour] no address yet, asked again (%u), our receiver on this card: %u",places,(unsigned)shownOn(card)); drop(3); stage=places%3 ? 3 : 1; }
+        // Going away, the receivers disappear a moment before the phone does (logi66): it has to be missing for a while.
+        if(shownOn(card)) seenAt=GetTickCount();
+        // The phone is there, but on its card Bonjour does not show our receiver: announced anew, the second time for that card alone.
+        if(stage && !joined && !part && ref[0] && ref[4] && again<3 && !shownOn(card) && GetTickCount()-foundAt>3000 && (!seenAt || GetTickCount()-seenAt>3000) && (!again || GetTickCount()-shownAt>5000)) {
+            ++again; shownAt=GetTickCount(); one=again==2;
+            ihu_log(L"[bonjour] our receiver is not seen on card %u: announced again (%u)%s",(unsigned)card,again,one?L", there only":L"");
+            drop(0); announce(one ? card : 0);
         }
         // Each receiver for two seconds
         if((ref[5] || asked_<found) && GetTickCount()-looked>2000) {

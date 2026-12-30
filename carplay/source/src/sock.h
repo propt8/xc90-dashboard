@@ -104,14 +104,17 @@ static int wait(const S *list,unsigned count,unsigned char *ready,unsigned ms) {
 }
 // A connection that is given up after a while. Leaves by one of our own ports, which the firewall knows.
 static S connect(const Address &to,unsigned from,unsigned ms) {
-    const S s=raw(false);
+    const bool v4=to.b[0]==2;                             // on the cable the phone may have only such an address
+    const int length=v4 ? 16 : 28;
+    const S s=(S)api.open(v4?2:23,1,6);
     if(s==None) return None;
-    Address a=any();
+    Address a={};
+    a.b[0]=v4?2:23;
     setPort(a,from);
     unsigned on=1;
-    if(!bind(s,a)) { close(s); return None; }
+    if(api.bind((unsigned)s,a.b,length)) { close(s); return None; }
     api.control((unsigned)s,(long)0x8004667e,&on);
-    if(api.connect((unsigned)s,to.b,(int)size())) {
+    if(api.connect((unsigned)s,to.b,length)) {
         const int e=fault();
         Set done={1,{(unsigned)s}},bad={1,{(unsigned)s}};
         const int t[2]={(int)(ms/1000),(int)(ms%1000*1000)};

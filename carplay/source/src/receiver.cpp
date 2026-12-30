@@ -99,7 +99,7 @@ static int work(bool byRadio) {
       DeleteFileW(file); }
     ihu_log_to_file(file);
     begun=GetTickCount();
-    ihu_log(L"[receiver] XC90 CarPlay 1.0.13-xc90.15%s, %u s after the radio",byRadio ? L", started by the radio" : L"",begun/1000);
+    ihu_log(L"[receiver] XC90 CarPlay 1.0.13-xc90.16%s, %u s after the radio",byRadio ? L", started by the radio" : L"",begun/1000);
     if(byRadio) ihu_log(L"[service] %u words, %s; its window was seen to open before: %u",(unsigned)service::argc,service::state==1 ? L"reported to the radio" : service::state ? L"NOT reported" : L"the radio's Qt does not come back",(unsigned)boot::proof);
     const bool old=boot::update();
     unsigned looked=begun,nowAt=0;
@@ -126,7 +126,7 @@ static int work(bool byRadio) {
         unsigned e=openWall();
         for(int i=0;i<20 && e && !wall::engine && early() && !shared::area->stop;i++) { ihu_log(L"[receiver] the firewall is not there yet: %x",e); Sleep(3000); e=openWall(); }
         status.wall=e ? e : 1;
-        session::begin(status);
+        session::begin(status,boot::there(boot::in(base,L"tile-video")));
         finder::status=&status; finder::door=session::port[session::Control];
         DWORD (*const work[3])(void*)={finder::run,dim::run,quiet::run};
         if(sock::four) {
@@ -151,7 +151,7 @@ static int work(bool byRadio) {
             const unsigned t=GetTickCount();
             finder::joined=session::lines[0].line!=sock::None || session::lines[1].line!=sock::None || session::lines[2].line!=sock::None;
             if(sock::four) { const unsigned far=shared::area->blue.step; status.shown=far>=2; status.phone=far>=3; status.asked=status.joined ? 200 : 0; }
-            quiet::wanted=finder::joined || status.now; quiet::shown=status.now;
+            quiet::wanted=finder::joined || status.now; quiet::shown=status.now; quiet::here=finder::stage || finder::joined || status.now;
             present::wanted=status.now; present::source=(quiet::source&255)==route::CarPlay; present::music=shared::area->sound[0].on && shared::area->sound[0].kind==1;
             // The phone has come, and not only after a short break: with "Start with the car" the app is opened, if it is not.
             if(status.now) { if((!nowAt || t-nowAt>10000) && boot::wanted(base)) reopen::arrived=1; nowAt=t|1; }

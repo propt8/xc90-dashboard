@@ -21,7 +21,7 @@ static std::atomic<bool> stuck{false}; static unsigned char o_release(void*) { i
 static std::atomic<int> micAsks,mic2Asks,micLoud{800}; static std::atomic<bool> wake; static unsigned char o_mic2(void*) { ++mic2Asks; if(wake) micLoud=1200; tell(7,1); return 1; } static unsigned char o_micgive2(void*) { tell(8,0); return 1; }
 static unsigned char o_mic(void*) { ++micAsks; tell(10,1); return 1; } static unsigned char o_micgive(void*) { tell(11,0); return 1; } static unsigned char o_dev(void*,int t,DWORD *d) { *d=10+t; return 1; } static unsigned char o_mute(void*,int on) { assert(!on); return 1; }
 static std::vector<short> heard; static std::atomic<int> queued; static std::mutex hm;
-static std::atomic<int> named_[3],stall{-1},opened_{-1}; static int p_open(HANDLE *h,unsigned d,const Format *f,DWORD,DWORD,DWORD) { opened_=(int)d; if(d<3) { ++named_[d]; if(d==2 ? f->channels!=1 || f->rate!=24000 : f->rate!=48000) return 1; *h=(HANDLE)5; return 0; } assert(f->channels==2 && f->bytes==f->rate*4); ++opens[d-10]; if(f->rate!=48000) return 1; *h=(HANDLE)3; return 0; }
+static std::atomic<int> named_[4],stall{-1},opened_{-1}; static int p_open(HANDLE *h,unsigned d,const Format *f,DWORD,DWORD,DWORD) { opened_=(int)d; if(d<4) { ++named_[d]; if(d==2 ? f->channels!=1 || f->rate!=24000 : f->rate!=48000) return 1; *h=(HANDLE)5; return 0; } assert(f->channels==2 && f->bytes==f->rate*4); ++opens[d-10]; if(f->rate!=48000) return 1; *h=(HANDLE)3; return 0; }
 static int p_ok(HANDLE,Header*,unsigned) { return 0; } static int p_ok1(HANDLE) { return 0; }
 static std::vector<Header*> line; static void player() { for(;;) { Header *h=0; { std::lock_guard<std::mutex> l(hm); if(!line.empty()) { h=line[0]; line.erase(line.begin()); heard.insert(heard.end(),(short*)h->data,(short*)(h->data+h->length)); } } Sleep(h && h->length==960 ? 20 : 10); if(h) __atomic_fetch_or(&h->flags,Done,__ATOMIC_RELEASE); } }
 static std::vector<Header*> held; static int p_write(HANDLE,Header *h,unsigned) { std::lock_guard<std::mutex> l(hm); if(stall>=0 && opened_==stall) { held.push_back(h); return 0; } line.push_back(h); return 0; }
@@ -32,24 +32,30 @@ HANDLE LoadLibraryW(const wchar_t*) { return (HANDLE)1; }
 // The radio's way for a call and the assistant: what was asked for, in words. Its answer is a message.
 static std::atomic<bool> radio{false}; static std::atomic<int> refuses,messages; static std::string lentTo; static unsigned process[64]={0,0x77};
 static int i_status(int who,unsigned char on,unsigned short z,unsigned short kind) { assert(who==0x23 && !z); char b[20]; snprintf(b,20,"%d:%x ",on,kind); std::lock_guard<std::mutex> l(m); lentTo+=b; if(on && !refuses) ++messages; return on ? refuses.load() : 0; }
+static std::string levels; static int i_statusTo(int who,unsigned char on,unsigned short z,unsigned short kind,unsigned short ms,short db) { assert(kind==0x13); char b[30]; snprintf(b,30,"%d:%d ",ms,db); { std::lock_guard<std::mutex> l(m); levels+=b; } return i_status(who,on,z,kind); }
 static void *i_me() { return process; } static void i_make(void*) { assert(0); } static void *i_queue(void *q) { return q; } static int i_create(void*,const wchar_t*,unsigned size,unsigned) { assert(size==0x2000); return 1; }
 static int i_receive(void*,unsigned char *to,unsigned,unsigned *got,unsigned ms) { if(messages) { --messages; memset(to,7,60); *got=60; return 0; } Sleep(ms); return 3; }
-static unsigned w_count() { return 3; } static int w_about(unsigned i,void *to,unsigned size) { assert(size==84); const wchar_t *n[]={L"Compress Audio Output",L"RG Output",L"Voice Output"}; wcscpy((wchar_t*)((char*)to+8),n[i]); return 0; }
-static void *ipi(const std::wstring &s) { const std::pair<const wchar_t*,void*> f[]={{L"GetSoundOutStatus",(void*)i_status},{L"GetInstance@IPI",(void*)i_me},{L"??_FIPI",(void*)i_make},{L"??0NProc",(void*)i_queue},{L"?Create@NProc",(void*)i_create},{L"?ReceiveMsg",(void*)i_receive}}; for(auto &x:f) if(s.find(x.first)!=s.npos) return x.second; return 0; }
+static unsigned w_count() { return 4; } static int w_about(unsigned i,void *to,unsigned size) { assert(size==84); const wchar_t *n[]={L"Compress Audio Output",L"RG Output",L"Voice Output",L"RG Output2"}; wcscpy((wchar_t*)((char*)to+8),n[i]); return 0; }
+static void *ipi(const std::wstring &s) { if(s.find(L"JEGGGF")!=s.npos) return (void*)i_statusTo; const std::pair<const wchar_t*,void*> f[]={{L"GetSoundOutStatus",(void*)i_status},{L"GetInstance@IPI",(void*)i_me},{L"??_FIPI",(void*)i_make},{L"??0NProc",(void*)i_queue},{L"?Create@NProc",(void*)i_create},{L"?ReceiveMsg",(void*)i_receive}}; for(auto &x:f) if(s.find(x.first)!=s.npos) return x.second; return 0; }
 void *GetProcAddressW(HANDLE,const wchar_t *n) { const std::wstring s=n; if(s==L"waveOutGetNumDevs") return (void*)w_count; if(s==L"waveInMessage") return (void*)r_message; if(s==L"waveOutGetDevCaps") return (void*)w_about; if(s.find(L"IPI")!=s.npos || s.find(L"NProc")!=s.npos) return radio ? ipi(s) : 0; const std::pair<const wchar_t*,void*> f[]={{L"GetInstance",(void*)it},{L"SetOnEvent",(void*)o_listen},{L"RequestAudioOutputE",(void*)o_ask},{L"ReleaseAudioOutputE",(void*)o_release},{L"ReportStopped",(void*)o_stop},{L"RequestAudioOutputI",(void*)o_info},{L"ReleaseAudioOutputI",(void*)o_give},{L"RequestAudioInputI",(void*)o_mic2},{L"ReleaseAudioInputI",(void*)o_micgive2},{L"RequestAudioInputE",(void*)o_mic},{L"ReleaseAudioInputE",(void*)o_micgive},{L"GetWaveDeviceId",(void*)o_dev},{L"RequestSetMute",(void*)o_mute},{L"RequestStartNoise",(void*)o_stop},{L"GetAudioPriority",(void*)o_prio},{L"waveOutOpen",(void*)p_open},{L"waveOutWrite",(void*)p_write},{L"waveInOpen",(void*)r_open},{L"waveInAddBuffer",(void*)r_add},{L"waveInReset",(void*)r_reset},{L"waveInStart",(void*)p_ok1},{L"Reset",(void*)p_ok1},{L"Close",(void*)p_ok1},{L"repare",(void*)p_ok}}; for(auto &x:f) if(s.find(x.first)!=s.npos) return x.second; return 0; }
 static void open(int i,unsigned kind,unsigned rate,unsigned channels) { auto &s=area->sound[i]; s.rate=rate; s.channels=channels; s.kind=kind; s.on=1; __atomic_add_fetch(&s.turn,1,__ATOMIC_RELEASE); }
 static void feed(int i,unsigned ms,double hz,int loud) { auto &s=area->sound[i]; const unsigned part=s.rate/100; for(unsigned t=0;t<ms;t+=10) { unsigned in=s.in; for(unsigned k=0;k<part;k++) for(unsigned c=0;c<s.channels;c++) { s.data[in%shared::Sound::Size]=(short)((c?-1:1)*loud*sin(2*M_PI*hz*((t/10)*part+k)/s.rate)); in++; } __atomic_store_n(&s.in,in,__ATOMIC_RELEASE); Sleep(10); } }
 static std::vector<short> since(size_t from) { std::lock_guard<std::mutex> l(hm); return std::vector<short>(heard.begin()+from,heard.end()); } static size_t mark() { std::lock_guard<std::mutex> l(hm); return heard.size(); }
 static double power(const std::vector<short> &v,double hz,int c) { double a=0,b=0; size_t n=v.size()/2; for(size_t i=0;i<n;i++) { a+=v[2*i+c]*cos(2*M_PI*hz*i/48000); b+=v[2*i+c]*sin(2*M_PI*hz*i/48000); } return n?2*sqrt(a*a+b*b)/n:0; }
-static void lentTest(); static void mediaTest();
+static void lentTest(); static void mediaTest(); static void noticeTest();
 int main(int n,char **v_) {
     area=new shared::Area(); std::thread(player).detach(); std::thread(recorder).detach(); begin(); while(!area->soundReady) Sleep(10);
     if(n>1 && !strcmp(v_[1],"media")) mediaTest();
+    if(n>1 && !strcmp(v_[1],"notice")) noticeTest();
     if(n>1) lentTest();
     // Music at the phone's rate comes out at the car's, unbroken.
     open(0,1,44100,2); feed(0,900,400,10000); size_t a=mark(); feed(0,500,400,10000); auto v=since(a); int jump=0; for(size_t i=2;i<v.size();i++) jump=std::max(jump,abs(v[i]-v[i-2])); wprintf(L"music %.0f, jump %d, gaps %u cuts %u\n",power(v,400,0),jump,area->gaps,area->cuts); assert(ours && opens[4]==2-1 && power(v,400,0)>7000 && jump<1100);
     // Directions over it: the music gets softer.
     open(1,3,16000,1); std::thread d([]{ feed(1,900,1000,9000); }); feed(0,300,400,10000); a=mark(); feed(0,600,400,10000); d.join(); v=since(a); wprintf(L"music %.0f, voice %.0f\n",power(v,400,0),power(v,1000,0)); assert(power(v,1000,0)>4500 && power(v,400,0)<6000); area->sound[1].on=0;
+    // The stream of directions is there, but nobody speaks: full music. The phone asks for quiet: softer before the voice, and full again when it is over.
+    { auto both=[&](unsigned ms) { std::thread q([=]{ feed(1,ms,1000,20); }); feed(0,ms,400,10000); q.join(); }; auto now_=[&] { both(700); const size_t from=mark(); both(400); return power(since(from),400,0); };
+      open(1,3,44100,2); const double plain=now_(); area->duck=GetTickCount()|1; const double low=now_(); area->duck=0; const double after=now_(); area->duck=(GetTickCount()-DuckMost-1)|1; const double lost=now_();
+      wprintf(L"nobody speaks %.0f, quiet is asked for %.0f, over %.0f, the end was lost %.0f\n",plain,low,after,lost); assert(plain>7000 && low<4500 && low>2500 && after>7000 && lost>7000); area->duck=0; area->sound[1].on=0; feed(0,200,400,10000); }
     // The radio takes the sound: we stop, the phone is told, and nobody takes it back.
     const int before=asks; grant=false; tell(6,0); Sleep(200); assert(area->taken==1 && stops==1); const int now=asks; feed(0,400,400,10000); assert(asks==now); (void)before;
     // Directions over the radio: the second output, given back afterwards.
@@ -155,5 +161,18 @@ static void mediaTest() {
     out0=named_[0]; open(0,1,44100,2); feed(0,2300,400,10000); assert(loud_() && opened_==1 && named_[0]==out0 && said_()=="1:14 " && !mediaBad); pause_(); clear_();
     // It is the source, but the output takes nothing: the old way, also for the next one
     area->source=0x1015d; stall=0; open(0,1,44100,2); feed(0,1800,400,10000); assert(loud_() && opened_==1 && mediaBad && said_()=="1:14 "); pause_(); assert(said_()=="1:14 0:14 "); stall=-1; out0=named_[0]; open(0,1,44100,2); assert(loud_() && named_[0]==out0); pause_(); mediaBad=false;
+    fwprintf(stdout,L"OK\n"); fflush(stdout); _Exit(0);
+}
+// The fourth part, a run of its own (voice notice): directions while the car plays something else.
+static void noticeTest() {
+    radio=true; lent::looked=false; size_t a; std::vector<short> v; auto said_=[&] { std::lock_guard<std::mutex> l(::m); return lentTo; };
+    // Directions over the radio: its own way for a notice, only while somebody speaks, and again for the next one on the same stream
+    { auto clear_=[&] { std::lock_guard<std::mutex> l(::m); lentTo.clear(); }; grant=false; tell(6,0); Sleep(300); clear_(); const int infos2=infoAsks,third=named_[3];
+      open(1,3,44100,2); feed(1,600,1000,20); assert(said_().empty()); feed(1,700,1000,9000); a=mark(); feed(1,300,1000,9000); v=since(a); wprintf(L"directions over the radio %.0f, output %d\n",power(v,1000,0),opened_.load()); assert(said_()=="1:13 " && opened_==3 && power(v,1000,0)>4000);
+      feed(1,1300,1000,20); assert(said_()=="1:13 0:13 "); feed(1,500,1000,9000); assert(said_()=="1:13 0:13 1:13 "); area->sound[1].on=0; Sleep(1300); assert(said_()=="1:13 0:13 1:13 0:13 " && infoAsks==infos2 && named_[3]>third && !ours);
+      // The phone says when it begins and ends: held through a pause
+      clear_(); { std::lock_guard<std::mutex> l(::m); assert(levels=="300:-10 300:0 300:-10 300:0 "); levels.clear(); } open(1,3,44100,2); area->duckMs=250; area->duckTo=-14; area->duck=GetTickCount()|1; feed(1,300,1000,9000); feed(1,1200,1000,20); assert(said_()=="1:13 "); area->duck=0; feed(1,1200,1000,20); assert(said_()=="1:13 0:13 "); { std::lock_guard<std::mutex> l(::m); assert(levels=="250:-14 250:0 "); } area->sound[1].on=0; Sleep(200);
+      // The radio refuses, twice: the second output as before, and it is not asked again
+      clear_(); refuses=1; grantInfo=true; open(1,3,44100,2); feed(1,900,1000,9000); assert(infoAsks>infos2); area->sound[1].on=0; Sleep(2300); open(1,3,44100,2); feed(1,700,1000,9000); area->sound[1].on=0; Sleep(2300); refuses=0; clear_(); open(1,3,44100,2); feed(1,700,1000,9000); assert(said_().empty() && noticeFails>1); area->sound[1].on=0; Sleep(2300); }
     fwprintf(stdout,L"OK\n"); fflush(stdout); _Exit(0);
 }

@@ -53,12 +53,15 @@ int main(int,char **a) {
     sock::four=getenv("FOUR")!=0;
     if(!pairing::begin() || !session::openDoors()) return 2;
     shared::area=new shared::Area(); shared::clear();
-    session::begin(s);
+    session::begin(s,getenv("LIVE_TILE")!=0);
+    shared::area->place=shared::Whole;
+    bool moved=false;
     printf("port %u\n",session::port[0]); fflush(stdout);
     windshield::Driver<DisplaySink> glass;
     windshield::DiscoveryRetry recovery{};
     const unsigned begun=GetTickCount();
-    while(GetTickCount()-begun<(unsigned)atoi(a[2])*1000) { session::step(20);
+    while(GetTickCount()-begun<(unsigned)atoi(a[2])*1000) {
+        session::step(20);
         unsigned ms=GetTickCount();
         if(recovery.due(ms,s.now!=0,shared::area->guidance)) shared::area->routeRetry=2;
         windshield::automatic(*shared::area,true,s.now!=0,ms);
@@ -68,8 +71,15 @@ int main(int,char **a) {
             previous=shared::area->guidance;
             printf("TEST_HUD %u\n",previous);
         }
-        if(s.main && !shared::area->fingers) { for(unsigned v:{100u|200u<<10|1u<<20,300u|500u<<10|3u<<20,310u|510u<<10|3u<<20,310u|510u<<10}) shared::touch(v); shared::area->wantMain=1; for(unsigned k:{3u,4u,5u}) shared::press(k); shared::requestPlayer(); } auto &a=*shared::area; if(a.micRate==44100 && !a.micIn) { for(unsigned i=0;i<1000;i++) a.mic[i]=(short)i; a.micIn=1000; a.taken=1; session::patience=700; }  static unsigned since_; if(a.taken==1 && !a.returned) { if(!since_) since_=GetTickCount(); if(GetTickCount()-since_>300) a.returned=1; } if(a.returned==1 && a.taken==1 && session::sound_==session::Theirs) a.taken=2; if(a.taken==2 && session::sound_==session::Taken) { a.taken=3; shared::press(3); } if(FILE *f=fopen((dir+"/stop").c_str(),"r")) { fclose(f); break; } }
+        if(s.main && shared::area->fingers && !moved) { shared::area->place=shared::Tile; moved=true; }
+        if(shared::area->confirmed && s.main && shared::area->fingers) {
+            // Grant the moves requested by the dock, like the app and the radio together.
+            if(shared::area->expand) { puts("dock asks for full"); shared::area->expand=0; shared::area->place=shared::Whole; }
+            if(session::carWanted) { puts("dock asks for Home"); session::carWanted=0; shared::area->place=shared::Tile; }
+        }
+        if(s.main && !shared::area->fingers) { for(unsigned v:{100u|200u<<10|1u<<20,300u|500u<<10|3u<<20,310u|510u<<10|3u<<20,310u|510u<<10,120u|220u<<10|1u<<20,600u|400u<<10|1u<<20|1u<<23}) shared::touch(v); shared::area->wantMain=1; for(unsigned k:{3u,4u,5u}) shared::press(k); shared::requestPlayer(); } auto &a=*shared::area; if(a.micRate==44100 && !a.micIn) { for(unsigned i=0;i<1000;i++) a.mic[i]=(short)i; a.micIn=1000; a.taken=1; session::patience=700; }  static unsigned since_; if(a.taken==1 && !a.returned) { if(!since_) since_=GetTickCount(); if(GetTickCount()-since_>300) a.returned=1; } if(a.returned==1 && a.taken==1 && session::sound_==session::Theirs) a.taken=2; if(a.taken==2 && session::sound_==session::Taken) { a.taken=3; shared::press(3); } if(FILE *f=fopen((dir+"/stop").c_str(),"r")) { fclose(f); break; } }
     session::finish();
+    if(session::contact[0].down || session::contact[1].down) { puts("a finger stays down"); return 3; }
     std::ofstream(dir+"/sound",std::ios::binary).write((const char*)shared::area->sound[0].data,7680);
     // What the two decoders would be given
 

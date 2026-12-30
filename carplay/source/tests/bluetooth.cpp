@@ -3,6 +3,7 @@
 #include "../src/bluetooth.h"
 #include "../src/hotspot.h"
 #include "../src/places.h"
+#include "../src/traces.h"
 #include <algorithm>
 using Bytes=std::vector<unsigned char>;
 static unsigned clock_=1000; DWORD GetTickCount() { return clock_; } static void phone(); void Sleep(DWORD ms) { clock_+=ms; phone(); } static DWORD lastError; DWORD GetLastError() { return lastError ? lastError : 126; } void SetLastError(DWORD e) { lastError=e; } BOOL CloseHandle(HANDLE) { return 1; }
@@ -25,6 +26,8 @@ int wsprintfW(wchar_t *o,const wchar_t *f,...) { va_list v; va_start(v,f); int n
 static unsigned pageMemory[2][400]; static bool pageThere; static HANDLE c_make(HANDLE,void*,DWORD,DWORD,DWORD,const wchar_t *n) { lastError=pageThere ? 183 : 0; return (HANDLE)(std::wstring(n)==L"UI_FUNCDB_SHAREDINFO_MEMORY" ? 11 : std::wstring(n)==L"UI_FUNCDB_QUEUE_FUNCTION_02" ? 12 : 0); } static void *c_map(HANDLE h,DWORD,DWORD,DWORD,DWORD) { return pageMemory[(size_t)h-11]; }
 static unsigned n_cards(void *to,unsigned*) { auto *b=(unsigned char*)to; memset(b,0,4*0x300); const char *a[][2]={{"127.0.0.1","0.0.0.0"},{"198.18.32.17","198.18.32.1"},{"10.0.0.5","0.0.0.0"},{"172.20.10.4","172.20.10.1"}}; for(int i=0;i<4;i++) { unsigned char *c=b+i*0x300,*next=i<3 ? c+0x300 : 0; memcpy(c,&next,sizeof next); strcpy((char*)c+0x1b0,a[i][0]); strcpy((char*)c+0x1d8,a[i][1]); } return 0; }
 static unsigned n_links(void *to,unsigned*,int) { const unsigned t[]={3, 2,0,0x84cb,0,0, 4,0,0x84cb,1,1, 5,0,0x1111,1,1}; memcpy(to,t,sizeof t); return 0; }
+static unsigned n_routes(void *to,unsigned *size,int) { assert(*size>=4+3*56); unsigned t[1+3*14]={3}; const unsigned r[3][4]={{0,0,0x012012c6,3},{0x0037a8c0,0x00ffffff,0x0137a8c0,4},{0x0000007f,0x000000ff,0x0100007f,1}}; for(int i=0;i<3;i++) { unsigned *o=t+1+14*i; o[0]=r[i][0]; o[1]=r[i][1]; o[3]=r[i][2]; o[4]=r[i][3]; o[9]=20; } memcpy(to,t,sizeof t); return 0; }
+static unsigned n_ip(void *to) { auto *s=(unsigned*)to; for(unsigned i=0;i<23;i++) s[i]=100+i; return 0; } static unsigned n_tcp(void *to) { auto *s=(unsigned*)to; for(unsigned i=0;i<15;i++) s[i]=200+i; return 0; }
 // The library
 static int (*cb)(const unsigned char*); static int started,users,services,records,fails; static bool line; static unsigned credits,chan; static Bytes heard;
 static void event(int kind,unsigned which,const Bytes &d={}) { unsigned char e[0x20]={}; e[0]=(unsigned char)kind; unsigned o=blue::Ours+which; memcpy(e+8,&o,4); unsigned short n=(unsigned short)d.size(); memcpy(e+0x10,&n,2); const unsigned char *p=d.data(); memcpy(e+0x14,&p,sizeof p); cb(e); }
@@ -38,7 +41,7 @@ static unsigned largest=2000,room=1u<<30,turn_; static int f_send(unsigned c,con
 static int f_cred(unsigned,unsigned n) { credits+=n; return 0; } static int f_by(unsigned) { return 1; }
 void *GetProcAddressW(HANDLE,const wchar_t *n) { const std::pair<std::wstring,void*> f[]={{L"DeviceIoControl",(void*)ctl},{L"??0NProcMsgReceiver@@QAA@XZ",(void*)q_new},{L"?Create@NProcMsgReceiver@@QAAHPB_WKG@Z",(void*)q_open},{L"?ReceiveMsg@NProcMsgReceiver@@QAA?AW4NPROC_MSG_RESULT@@PAEKPAKK@Z",(void*)q_get},
     {L"?GetInstance@IPI_ExternalInterface@@KAPAV1@XZ",(void*)i_get},{L"??_FIPI_ExternalInterface@@QAAXXZ",(void*)i_make},{L"?RequestTelematicsCommand@IPI_Unknown@@SA?AW4IPI_RESULT@@ABVNString@@HKKKKPAE@Z",(void*)i_ask},{L"?IPI_APLNAME_TELEMATICS@@3VNString@@B",(void*)0x77},
-    {L"CreateFileMappingW",(void*)c_make},{L"MapViewOfFile",(void*)c_map},{L"GetAdaptersInfo",(void*)n_cards},{L"GetTcpTable",(void*)n_links},{L"BT_Startup",(void*)f_start},{L"BT_Cleanup",(void*)f_clean},{L"BTRF_RegisterUser",(void*)f_user},{L"BTRF_DeregisterUser",(void*)f_unuser},{L"BTRF_RegisterServerChannelEx",(void*)f_chan},{L"BTRF_DeregisterService",(void*)f_end},{L"BTRF_AddServiceRecord",(void*)f_rec},{L"BTRF_AcceptChannel",(void*)f_acc},{L"BTRF_RejectChannel",(void*)f_rej},{L"BTRF_CloseChannel",(void*)f_close},{L"BTRF_SendData",(void*)f_send},{L"BTRF_AdvanceCredit",(void*)f_cred},{L"BTRF_CreditFlowEnabled",(void*)f_by}}; for(auto &x:f) if(x.first==n) return x.second; assert(!"a name"); return 0; }
+    {L"CreateFileMappingW",(void*)c_make},{L"MapViewOfFile",(void*)c_map},{L"GetAdaptersInfo",(void*)n_cards},{L"GetTcpTable",(void*)n_links},{L"GetIpForwardTable",(void*)n_routes},{L"GetIpStatistics",(void*)n_ip},{L"GetTcpStatistics",(void*)n_tcp},{L"BT_Startup",(void*)f_start},{L"BT_Cleanup",(void*)f_clean},{L"BTRF_RegisterUser",(void*)f_user},{L"BTRF_DeregisterUser",(void*)f_unuser},{L"BTRF_RegisterServerChannelEx",(void*)f_chan},{L"BTRF_DeregisterService",(void*)f_end},{L"BTRF_AddServiceRecord",(void*)f_rec},{L"BTRF_AcceptChannel",(void*)f_acc},{L"BTRF_RejectChannel",(void*)f_rej},{L"BTRF_CloseChannel",(void*)f_close},{L"BTRF_SendData",(void*)f_send},{L"BTRF_AdvanceCredit",(void*)f_cred},{L"BTRF_CreditFlowEnabled",(void*)f_by}}; for(auto &x:f) if(x.first==n) return x.second; assert(!"a name"); return 0; }
 // The phone, written from the packets of LIVI
 static unsigned char mine,theirs; static int story,refuse; static unsigned stage,visits; static Bytes texts; static bool marked,synced; static std::vector<unsigned> got; static unsigned receipts,starts; static Bytes wifiText,startText,channels;
 static unsigned char sum(const unsigned char *p,size_t n) { unsigned char s=0; while(n--) s=(unsigned char)(s-*p++); return s; }
@@ -101,6 +104,10 @@ int main() {
     go(1,0,2); assert(best==Started);                                    // busy at first
     go(1,0,99); assert(best==Starting && code==1); there=false; go(1); assert(best==Starting && code==126);
     unsigned half,open; places::knocks(52100,half,open); assert(half==1 && !open);
+    // ---- the readings of the network: kinds and last numbers only
+    traces::tell(L"before"); traces::visitors(52100); traces::visitors(52100);
+    for(const char *s:{"before: route to any .0/0 by inside the car .1, card 3","before: route to hotspot .0/24 by hotspot .1, card 4","3 routes, 2 shown","came 102, for others 104, sent on 105, thrown away 107, taken 108, no route 112","from here 204, to here 205, failed 206, open 208"}) assert(said.find(s)!=said.npos);
+    assert(said.find("at our door: another .0, state 4")!=said.npos && said.find("at our door")==said.rfind("at our door"));
     // ---- the hotspot: on already, off, one that does not go on, one that says nothing
     lastError=0; auto fresh=[](int w,int r) { using namespace hotspot; known=0; mode=-1; onSince=began=refused=nameAt=modeAt=switchAt=switches=devices=0; memset(name,0,sizeof name); wifi=w; refuses=r; toldOn=0; post.clear(); };
     auto wait=[](unsigned ms) { const unsigned from=clock_; while(clock_-from<ms) hotspot::step(); };

@@ -20,7 +20,7 @@ static check::Status *status;
 static unsigned heard;                                    // when the phone last said something
 static const char MainId[]="4d6f1f5e-5a0c-4c57-9d5b-0c1b7e2a0001";
 static const char ListType[]="application/x-apple-binary-plist";
-enum : unsigned { Width=748, Height=808 };
+enum : unsigned { Width=shared::MainWidth, Height=shared::MainHeight };
 static bool openDoors() {
     for(unsigned base=52100;base<52200;base+=20) {
         unsigned i=0;
@@ -108,6 +108,7 @@ static bool size(const u8 *s,unsigned n,unsigned &w,unsigned &h) {
     }
     return b.at<=8*k && w<=4096 && h<=4096;
 }
+static void viewConfig(const u8 *header);
 struct Stream {
     u8 set[MostSettings]; unsigned setSize; bool fresh;
     S line; bool wanted; u8 key[32]; unsigned long long count; unsigned n; u8 buf[128+MostPicture];
@@ -168,7 +169,7 @@ struct Stream {
             const unsigned body=m[0]|m[1]<<8|m[2]<<16|(unsigned)m[3]<<24;
             if(body>MostPicture) { ihu_log(L"[screen] %s: a picture of %u bytes",L"main",body); end(); return; }
             if(n-at<128+body) break;
-            if(m[4]==1) settings(m+128,body);
+            if(m[4]==1) { viewConfig(m); if(body) settings(m+128,body); }
             else if(m[4]==0 && body>=16) {
                 u8 nonce[8];
                 pairing::counter(nonce,count);
@@ -204,25 +205,34 @@ static Node *area(unsigned x,unsigned y,unsigned wide,unsigned high) {
     w.set(a,"widthPixels",wide); w.set(a,"heightPixels",high); w.set(a,"originXPixels",x); w.set(a,"originYPixels",y);
     return a;
 }
+static bool offerTile;
 static void display(Node *to) {
     Node *d=w.add(to,w.dict());
-    const unsigned wide=Width,high=Height;
+    const bool multiple=offerTile;
+    const unsigned wide=multiple?(unsigned)shared::Canvas:Width,high=Height;
     w.set(d,"uuid",MainId); w.set(d,"type",110u); w.set(d,"maxFPS",30u);
     w.set(d,"widthPixels",wide); w.set(d,"heightPixels",high);
-    w.set(d,"widthPhysical",129u); w.set(d,"heightPhysical",140u);
+    w.set(d,"widthPhysical",multiple?157u:129u);      // as many to the millimetre as without the tile
+    w.set(d,"heightPhysical",140u);
     w.set(d,"features",10u); w.set(d,"primaryInputDevice",1u);
-    w.set(d,"cornerMasks",w.truth(false)); w.set(d,"adjacentViewAreas",w.array());
+    w.set(d,"cornerMasks",w.truth(false)); Node *adjacent=w.set(d,"adjacentViewAreas",w.array());
+    if(multiple) w.add(adjacent,w.number(1));
     w.set(d,"uiAppearanceMode",0u); w.set(d,"uiAppearanceSetting",0u); w.set(d,"mapAppearanceMode",0u); w.set(d,"mapAppearanceSetting",0u);
-    Node *v=area(0,0,wide,high);
-    Node *safe=w.set(v,"safeArea",area(0,0,wide,high));
-    w.set(safe,"drawUIOutsideSafeArea",w.truth(false));
-    w.set(v,"viewAreaTransitionControl",w.truth(false)); w.set(v,"viewAreaSupportsFocusTransfer",w.truth(false));
-    w.add(w.set(d,"viewAreas",w.array()),v);
+    Node *areas=w.set(d,"viewAreas",w.array());
+    for(unsigned i=0;i<(multiple ? 2u : 1u);i++) {
+        const unsigned h=i ? (unsigned)shared::TileHeight : high,across=multiple && !i ? (unsigned)Width : wide;
+        Node *v=w.add(areas,area(0,0,across,h));
+        Node *safe=w.set(v,"safeArea",area(0,0,across,h));
+        // With true the phone rounds the corners no longer, and not on the whole screen afterwards either (its own log, logi68)
+        w.set(safe,"drawUIOutsideSafeArea",w.truth(false));
+        w.set(v,"viewAreaTransitionControl",w.truth(multiple)); w.set(v,"viewAreaSupportsFocusTransfer",w.truth(false));
+    }
     w.set(d,"initialViewArea",0u);
 }
-#define FINGER 0x05,0x0d,0x09,0x22,0xa1,0x02,0x09,0x38,0x75,0x08,0x95,0x01,0x81,0x02,0x15,0x00,0x25,0x01,0x09,0x33,0x75,0x01,0x95,0x01,0x81,0x02,0x95,0x07,0x81,0x03, \
-    0x05,0x01,0x26,Width&255,Width>>8,0x09,0x30,0x75,0x10,0x95,0x01,0x81,0x02,0x26,Height&255,Height>>8,0x09,0x31,0x81,0x02,0xc0
-static const u8 Touch[]={0x05,0x0d,0x09,0x04,0xa1,0x01,FINGER,FINGER,0xc0};
+#define FINGER(Across) 0x05,0x0d,0x09,0x22,0xa1,0x02,0x09,0x38,0x75,0x08,0x95,0x01,0x81,0x02,0x15,0x00,0x25,0x01,0x09,0x33,0x75,0x01,0x95,0x01,0x81,0x02,0x95,0x07,0x81,0x03, \
+    0x05,0x01,0x26,(Across)&255,(Across)>>8,0x09,0x30,0x75,0x10,0x95,0x01,0x81,0x02,0x26,Height&255,Height>>8,0x09,0x31,0x81,0x02,0xc0
+static const u8 Touch[]={0x05,0x0d,0x09,0x04,0xa1,0x01,FINGER(Width),FINGER(Width),0xc0};
+static const u8 WideTouch[]={0x05,0x0d,0x09,0x04,0xa1,0x01,FINGER(shared::Canvas),FINGER(shared::Canvas),0xc0};
 #undef FINGER
 static const u8 Media[]={0x05,0x0c,0x09,0x01,0xa1,0x01,0x15,0x00,0x25,0x06,0x05,0x0c,0x0a,0x00,0x00,0x0a,0xb0,0x00,0x0a,0xb1,0x00,0x0a,0xcd,0x00,0x0a,0xb5,0x00,0x0a,0xb6,0x00,0x0a,0x9e,
     0x02,0x75,0x08,0x95,0x01,0x81,0x00,0xc0};
@@ -258,16 +268,18 @@ static unsigned info() {
     for(const char *n:names) latency(a,100,n);
     latency(a,101,0); latency(a,101,"default");
     // Plain samples only: nothing here unpacks AAC or Opus. A call at 8, 16 or 24 kHz, as the radio's own CarPlay offers it: the voices' output takes no other.
+    // Music and directions (101) at 44.1 kHz only: of several formats the phone takes the lowest, and directions came at 8 kHz, like a telephone call.
+    // The radio's own CarPlay offers nothing below 44.1 kHz for them either.
     a=w.set(r,"audioFormats",w.array());
-    const unsigned pcm=0xffc,mono=0x554;
-    format(a,100,"compatibility",pcm,mono); format(a,101,"compatibility",pcm,0); format(a,100,"default",pcm,mono); format(a,100,"alert",pcm,0);
-    format(a,100,"media",0x800,0); format(a,100,"telephony",0x54,0x54); format(a,100,"speechRecognition",mono,mono); format(a,101,"default",pcm,0);
+    const unsigned pcm=0xffc,mono=0x554,best=0x800;
+    format(a,100,"compatibility",pcm,mono); format(a,101,"compatibility",best,0); format(a,100,"default",pcm,mono); format(a,100,"alert",pcm,0);
+    format(a,100,"media",best,0); format(a,100,"telephony",0x54,0x54); format(a,100,"speechRecognition",mono,mono); format(a,101,"default",best,0);
     a=w.set(r,"extendedFeatures",w.array());
     w.add(a,w.text("vocoderInfo")); w.add(a,w.text("enhancedRequestCarUI"));
     a=w.set(r,"displays",w.array());
     display(a);
     a=w.set(r,"hidDevices",w.array());
-    device(a,"2a2a2a2a","Touchscreen",Touch,sizeof Touch); device(a,"2a2a2a2c","Media",Media,sizeof Media);
+    device(a,"2a2a2a2a","Touchscreen",offerTile ? WideTouch : Touch,sizeof Touch); device(a,"2a2a2a2c","Media",Media,sizeof Media);
     // The car's icon among the apps on the phone's screen. A touch on it comes as "requestUI" (home.h)
     w.set(r,"oemIconVisible",w.truth(true)); w.set(r,"oemIconLabel",Name);
     a=w.add(w.set(r,"oemIcons",w.array()),w.dict());
@@ -338,32 +350,62 @@ static bool answer(S to,pairing::Cipher &c,const Request &r,unsigned code,const 
 static struct { S line; pairing::Cipher c; u8 box[32768],plain[65536]; unsigned n,pn,cseq; u8 shared[32]; bool wanted; } events;
 static void routeEnd(bool streamOnly=false);
 static void endEvents() { routeEnd(); sock::close(events.line); events.line=None; events.n=events.pn=0; events.c.on=false; events.wanted=false; }
-static bool command(const char *type,Node *params) {
+// On the events socket an iPhone may omit CSeq. Count every POST, including
+// HID and key frames. Keep timed-out slots for late replies. If the queue fills,
+// trust only explicit numbers until the next connection.
+static struct {
+    enum { Capacity=256 };
+    unsigned ids[Capacity],n;
+    bool lost;
+    void clear() { n=0; lost=false; }
+    void sent(unsigned id) {
+        if(lost) return;
+        if(n==Capacity) { lost=true; n=0; ihu_log(L"[view] event queue full, need CSeq"); return; }
+        ids[n++]=id;
+    }
+    unsigned take(bool numbered,unsigned id) {
+        if(lost) return numbered ? id : 0;
+        unsigned i=0;
+        if(numbered) while(i<n && ids[i]!=id) ++i;
+        if(i==n) return 0;
+        id=ids[i];
+        --n; memmove(ids+i,ids+i+1,(n-i)*sizeof *ids);
+        return id;
+    }
+} replies;
+static bool postEvent(Node *r) {
     if(events.line==None) return false;
     static Text t; t.n=0;
-    Node *r=w.dict();
-    w.set(r,"type",type); w.set(r,"params",params);
     const unsigned n=w.finish(r,message,sizeof message);
     t.add("POST /command RTSP/1.0\r\nContent-Type: "); t.add(ListType); t.add("\r\nContent-Length: "); t.add(n); t.add("\r\nCSeq: "); t.add(++events.cseq); t.add("\r\n\r\n");
     if(!n || !send(events.line,events.c,t,message,n)) return false;
+    if(offerTile) replies.sent(events.cseq);
     return true;
+}
+static bool command(const char *type,Node *params) {
+    Node *r=w.dict();
+    w.set(r,"type",type); w.set(r,"params",params);
+    return postEvent(r);
 }
 #include "xc90/route_channel.h"
 static bool wholePicture(const char *id) { w.clear(); Node *p=w.dict(); w.set(p,"uuid",id); return command("forceKeyFrame",p); }
 static bool hid(const char *id,const u8 *report,unsigned size) {
-    if(events.line==None) return false;
-    static Text t; t.n=0;
     w.clear();
     Node *r=w.dict();
     w.set(r,"type","hidSendReport"); w.set(r,"uuid",id); w.set(r,"hidReport",w.data(report,size));
-    const unsigned n=w.finish(r,message,sizeof message);
-    t.add("POST /command RTSP/1.0\r\nContent-Type: "); t.add(ListType); t.add("\r\nContent-Length: "); t.add(n); t.add("\r\nCSeq: "); t.add(++events.cseq); t.add("\r\n\r\n");
-    return n && send(events.line,events.c,t,message,n);
+    return postEvent(r);
 }
-// The finger, as the first device in info() describes it: two fingers of six bytes, one is used
+// The fingers, as the two devices in info() describe them: six bytes each, index then tip then x and y.
+// One event carries one finger (shared.h): x | y<<10 | down<<20 | id<<23. Both are held, so the phone
+// always hears the whole screen, which lets it zoom and turn the map with two of them.
+static struct { unsigned x,y; bool down; } contact[2];
+static bool twoLogged;
 static bool finger(unsigned v) {
-    const unsigned x=v&1023,y=v>>10&1023;
-    const u8 report[12]={0,(u8)(v>>20&1),(u8)x,(u8)(x>>8),(u8)y,(u8)(y>>8),1};
+    const unsigned id=v>>23&1;
+    contact[id].x=v&1023; contact[id].y=v>>10&1023; contact[id].down=(v>>20&1)!=0;
+    if(contact[1].down && !twoLogged) { twoLogged=true; ihu_log(L"[events] two fingers go to the phone"); }
+    const u8 report[12]={0,(u8)(contact[0].down?1:0),(u8)contact[0].x,(u8)(contact[0].x>>8),(u8)contact[0].y,(u8)(contact[0].y>>8),
+        1,(u8)(contact[1].down?1:0),(u8)contact[1].x,(u8)(contact[1].x>>8),(u8)contact[1].y,(u8)(contact[1].y>>8)};
     return hid("2a2a2a2a",report,sizeof report);
 }
 // Whose the sound is, told in the words of the radio's own CarPlay. When another source gets the car's sound, it is
@@ -430,12 +472,122 @@ static void fingers() {
     if(to-fingersDone>64) fingersDone=to-64;
     while(fingersDone!=to) {
         const unsigned v=shared::area->finger[fingersDone++%64];
-        // Of a row of moves only the last one counts.
-        if(fingersDone!=to && (v>>20&3)==3 && (shared::area->finger[fingersDone%64]>>20&3)==3) continue;
+        // Of a row of moves of the same finger only the last one counts.
+        if(fingersDone!=to && (v>>20&3)==3) { const unsigned next=shared::area->finger[fingersDone%64]; if((next>>20&3)==3 && (next>>23&1)==(v>>23&1)) continue; }
         finger(v);
     }
 }
 static unsigned keyAt;
+// A dock press asks the radio to move. Only an actual change of layout, by the radio or
+// after that press, tells the phone to resize. Never treat the collapsed title as a tile.
+static struct {
+    unsigned pending,seq,sent,geometry;
+    void reset(unsigned place=shared::Hidden) {
+        pending=0;
+        __atomic_store_n(&shared::area->expand,0u,__ATOMIC_RELEASE);
+        __atomic_store_n(&shared::area->confirmed,place,__ATOMIC_RELEASE);
+    }
+    void request(const plist::Reader &p,Ref params) {
+        Big index;
+        auto &a=*shared::area;
+        if(!status->now || pending || !a.confirmed || __atomic_load_n(&a.place,__ATOMIC_ACQUIRE)!=a.confirmed ||
+           !p.is(p.get(params,"uuid"),MainId) || !p.number(p.get(params,"viewAreaIndex"),index)) return;
+        if(index==0 && a.confirmed==shared::Tile) __atomic_store_n(&a.expand,1u,__ATOMIC_RELEASE);
+        if(index==1 && a.confirmed==shared::Whole) carWanted=1; // same Home path as the car icon
+    }
+    void ask(unsigned place,unsigned now) {
+        // A gesture begun on the old surface cannot continue on the new one.
+        for(unsigned i=0;i<2;i++) if(contact[i].down) finger((i<<23)|contact[i].x|(contact[i].y<<10));
+        w.clear();
+        Node *p=w.dict();
+        w.set(p,"uuid",MainId); w.set(p,"viewAreaIndex",place-1);
+        w.set(p,"animationDurationMillis",10u);           // the radio has already moved
+        w.add(w.set(p,"adjacentViewAreas",w.array()),w.number(2-place));
+        if(!command("updateViewArea",p)) { ihu_log(L"[view] send failed"); reset(shared::Unknown); return; }
+        pending=place; seq=events.cseq; sent=now; geometry=0;
+        ihu_log(L"[view] asked for area %u CSeq %u queue %u",place-1,seq,replies.n);
+    }
+    void accept() {
+        // A recovery request ends dynamic resizing even when successful.
+        reset(shared::area->confirmed==shared::Unknown ? shared::Hidden : pending);
+    }
+    void step() {
+        if(events.line==None || !status->now) return;
+        const unsigned now=GetTickCount();
+        const unsigned confirmed=shared::area->confirmed;
+        if(pending) {
+            if(now-sent<2500) return;
+            if(geometry==pending) {
+                ihu_log(L"[view] CSeq %u no reply, area %u confirmed by VideoConfig",seq,pending-1);
+                accept(); return;
+            }
+            const bool restore=confirmed!=shared::Unknown;
+            ihu_log(L"[view] CSeq %u timeout after %u ms, %s",seq,now-sent,restore?L"requesting area 0":L"full video only, touch paused");
+            reset(shared::Unknown);
+            if(restore && screen.wanted && screen.line!=None && screen.count) ask(shared::Whole,now);
+            return;
+        }
+        if(!confirmed || confirmed==shared::Unknown) return;
+        const unsigned place=__atomic_load_n(&shared::area->place,__ATOMIC_ACQUIRE);
+        if(!place || place>shared::Tile || place==confirmed) return;
+        if(!screen.wanted || screen.line==None || !screen.count) return;
+        ask(place,now);
+    }
+    void reply(const Request &r) {
+        if(!offerTile) return;
+        unsigned id=0;
+        for(unsigned i=0;i<r.cseqSize;i++) {
+            const unsigned digit=r.cseqText[i]-'0';
+            if(digit>9 || id>(0xffffffffu-digit)/10) { id=0; break; }
+            id=id*10+digit;
+        }
+        const unsigned next=replies.n ? replies.ids[0] : 0;
+        const unsigned matched=replies.take(r.cseqText!=0,id);
+        if(!pending) return;
+        unsigned code=0;
+        if(r.pathSize==3) for(unsigned i=0;i<3;i++) {
+            const unsigned digit=r.path[i]-'0';
+            if(digit>9) { code=0; break; }
+            code=code*10+digit;
+        }
+        ihu_log(L"[view] reply status %u CSeq %s value %u expected %u head %u matched %u via %s after %u ms",
+                code,!r.cseqText?L"absent":id?L"present":L"invalid",id,seq,next,matched,
+                !matched?L"none":r.cseqText?L"CSeq":L"FIFO",GetTickCount()-sent);
+        if(matched!=seq) return;
+        ihu_log(L"[view] area %u accepted: %u",pending-1,code==200);
+        if(code==200) accept();
+        else reset(pending==shared::Tile ? shared::Hidden : shared::Unknown);
+    }
+} resize;
+// VideoConfig contains little-endian pairs of floats. The coded picture can
+// stay 912 x 808 even while the active rectangle changes. Never infer it from SPS.
+static void viewConfig(const u8 *header) {
+    if(!offerTile) return;
+    struct Rect { float width,height,x,y,w,h; } r;
+    memcpy(&r,header+16,8); memcpy((u8*)&r+8,header+32,16);
+    const bool valid=r.width>0 && r.width<=4096 && r.height>0 && r.height<=4096 &&
+        r.x>=0 && r.y>=0 && r.w>0 && r.h>0 && r.x+r.w<=r.width && r.y+r.h<=r.height;
+    static Rect last;
+    if(!valid) {
+        if(resize.pending) ihu_log(L"[view] VideoConfig invalid rectangle for CSeq %u",resize.seq);
+        resize.geometry=0; return;
+    }
+    if(!screen.count || memcmp(&last,&r,sizeof r) || resize.pending) {
+        ihu_log(L"[view] VideoConfig canvas %u x %u origin %u,%u area %u x %u pending CSeq %u",
+            (unsigned)r.width,(unsigned)r.height,(unsigned)r.x,(unsigned)r.y,(unsigned)r.w,(unsigned)r.h,resize.pending?resize.seq:0);
+        last=r;
+    }
+    resize.geometry=0;
+    shared::area->across=(unsigned)r.w;
+    if(r.x==0 && r.y==0 && r.width==shared::Canvas) {
+        if(r.w==shared::Canvas && r.h>shared::TileHeight-2.f && r.h<shared::TileHeight+2.f) resize.geometry=shared::Tile;      // a line more or less: the phone made 481 of 480 (logi64)
+        if(r.w==shared::MainWidth && r.h==shared::MainHeight) resize.geometry=shared::Whole;
+    }
+    if(!resize.pending && shared::area->confirmed==shared::Unknown && resize.geometry==shared::Whole) {
+        ihu_log(L"[view] full area restored by VideoConfig");
+        resize.reset();
+    }
+}
 static void onEvents() {
     const int got=sock::receive(events.line,events.box+events.n,sizeof events.box-events.n);
     if(got<=0) { ihu_log(L"[events] closed by the phone"); endEvents(); return; }
@@ -443,7 +595,7 @@ static void onEvents() {
     if(!events.c.open(events.box,events.n,events.plain,events.pn,sizeof events.plain)) { ihu_log(L"[events] cannot be opened"); endEvents(); return; }
     Request r; unsigned taken; int e;
     while((e=parse(events.plain,events.pn,r,taken))==1) {
-        if(begins(r.method,r.methodSize,"RTSP/") || begins(r.method,r.methodSize,"HTTP/")) { routeResponse(r); if(!begins(r.path,r.pathSize,"200")) ihu_log(L"[events] the phone refuses a command: %u%u%u",r.pathSize>2?r.path[0]-'0':0,r.pathSize>2?r.path[1]-'0':0,r.pathSize>2?r.path[2]-'0':0); }
+        if(begins(r.method,r.methodSize,"RTSP/") || begins(r.method,r.methodSize,"HTTP/")) { routeResponse(r); resize.reply(r); if(!begins(r.path,r.pathSize,"200")) ihu_log(L"[events] the phone refuses a command: %u%u%u",r.pathSize>2?r.path[0]-'0':0,r.pathSize>2?r.path[1]-'0':0,r.pathSize>2?r.path[2]-'0':0); }
         else { answer(events.line,events.c,r,200,0,0,0); routeEvent(r); }
         memmove(events.plain,events.plain+taken,events.pn-taken); events.pn-=taken;
     }
@@ -508,11 +660,13 @@ static Line *owner;
 static void endSession() {
     if(owner) ihu_log(L"[session] ends: main %u pictures, map %u",status->main,status->map);
     owner=0;
+    resize.reset();
     status->now=0;
     screen.end(); endEvents();
     for(Sounds &s:sounds) s.end();
     status->soundKind=0;
     clock_.phone=Address{};
+    contact[0]={}; contact[1]={}; twoLogged=false;        // a finger that was down when the phone went would be down for the next one
 }
 void Line::end() { if(owner==this) { endSession(); ++status->ended; } sock::close(line); line=None; n=pn=0; c.on=false; good=false; verify.open=setup.open=false; }
 static void idText(const plist::Reader &p,Ref r,char out[24]) {
@@ -599,6 +753,7 @@ bool Line::session(const Request &r) {
         ihu_log(L"[session] the phone offers %s",wt);
         second|=p.is(p.item(offered,i),"altScreen");
         routeOffered|=p.is(p.item(offered,i),"iAPChannel");
+        if(offerTile && p.is(p.item(offered,i),"viewAreas")) resize.reset(shared::Whole);
     }
     status->offers=second?1:2;
     const unsigned time=p.small(p.get(root,"timingPort"));
@@ -693,6 +848,15 @@ bool Line::handle(const Request &r) {
             const Ref all=p.get(p.get(p.root(),"params"),"resources");
             for(unsigned i=0;i<p.items(all) && i<4;i++) { const Ref o=p.item(all,i); ihu_log(L"[control]   of the %s: %u, for good %u",p.small(p.get(o,"resourceID"))==2 ? L"sound" : L"screen",p.small(p.get(o,"entity")),p.small(p.get(o,"permanentEntity"))); }
         }
+        // Said at the beginning and at the end of a voice, whose stream stays for two seconds more (voice.h)
+        if(plist::length(t)==9 && !memcmp(t,"duckAudio",9)) {
+            const Ref o=p.get(p.root(),"params"); const int ms=p.whole(p.get(o,"durationMs"),0),db=p.whole(p.get(o,"volume"),1);
+            shared::area->duckMs=ms>0 && ms<10000 ? (unsigned)ms : 0; shared::area->duckTo=db>0 ? 1 : db<-144 ? -144 : db;
+            __atomic_store_n(&shared::area->duck,(unsigned)GetTickCount()|1,__ATOMIC_RELEASE);
+            ihu_log(L"[control]   by %d dB (1: not said) within %u ms",shared::area->duckTo,shared::area->duckMs);
+        }
+        if(plist::length(t)==11 && !memcmp(t,"unduckAudio",11)) shared::area->duck=0;
+        if(owner==this && p.is(p.get(p.root(),"type"),"requestViewArea")) resize.request(p,p.get(p.root(),"params"));
         if(plist::length(t)==9 && !memcmp(t,"requestUI",9)) {                      // home.h
             char url[16]={}; p.text(p.get(p.get(p.root(),"params"),"url"),url,sizeof url);
             const bool video=begins(url,plist::length(url),"videoplayback");
@@ -724,7 +888,9 @@ void Line::read() {
     }
     if(!ok || e<0) { ihu_log(L"[control] line given up: %s",ok?L"not understood":L"cannot be opened or sent"); end(); }
 }
-static void begin(check::Status &s) {
+static void begin(check::Status &s,bool tile=false) {
+    offerTile=tile; shared::area->across=0;
+    resize.reset();
     status=&s;
     for(Line &l:lines) l.line=None;
     for(unsigned i=Sound;i<Doors;i++) sock::room(door[i]);
@@ -747,22 +913,25 @@ static void step(unsigned ms) {
     routeTick(t);
     playerPage(events.line!=None && status->now);
     if(events.line!=None && status->now) {
-        fingers(); buttons();
+        if(resize.pending || shared::area->confirmed==shared::Unknown) fingersDone=shared::area->fingers;
+        else fingers();
+        buttons();
         owner_();
         sounds[0].speak(door[Sound]);
         if(screen.line!=None && shared::area->wantMain && t-keyAt>1000) {
             shared::area->wantMain=0; keyAt=t; wholePicture(MainId);
         }
-    } else { fingersDone=shared::area->fingers; keysDone=shared::area->keys; takenSeen=shared::area->taken; returnedSeen=shared::area->returned; sound_=Theirs; }
+    } else { if(resize.pending) resize.reset(shared::Unknown); fingersDone=shared::area->fingers; keysDone=shared::area->keys; takenSeen=shared::area->taken; returnedSeen=shared::area->returned; sound_=Theirs; }
     // A cable that is pulled out says nothing. The phone answers for the clock every second.
     if(owner && t-heard>5000) { ihu_log(L"[session] the phone is silent"); owner->end(); }
     for(Line &l:lines) if(l.line!=None && &l!=owner && t-l.heardAt>30000) { ihu_log(L"[control] an idle line is closed"); l.end(); }
-    if(n<=0) return;
+    if(n<=0) { resize.step(); return; }
     // What is open first: a new line may take the place of an old one.
     for(unsigned i=0;i<Lines;i++) if(ready[Doors+i] && lines[i].line==list[Doors+i]) lines[i].read();
     if(ready[Doors+3] && events.line==list[Doors+3]) onEvents();
     if(ready[Doors+4] && screen.line==list[Doors+4]) screen.read();
     if(ready[Doors+5] && routeData.line==list[Doors+5] && routeData.wanted) routeData.read();
+    resize.step();
     if(ready[Clock]) onTime();
     static u8 junk[2048];
     for(unsigned i=Alive;i<Doors;i++) for(unsigned k=0;ready[i] && k<16;k++) {
@@ -789,7 +958,7 @@ static void step(unsigned ms) {
             else routeStreamUp(s);
         } else if(i==Events) {
             if(!events.wanted || events.line!=None) { sock::close(s); continue; }
-            events.line=s; events.n=events.pn=events.cseq=0;
+            events.line=s; events.n=events.pn=events.cseq=0; replies.clear();
             events.c.begin(events.shared,"Events-Salt","Events-Read-Encryption-Key","Events-Write-Encryption-Key");
             status->events=1;
             ihu_log(L"[events] open");

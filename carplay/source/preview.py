@@ -79,9 +79,16 @@ for full, box in ((1, (10, 56, 748, 856)), (0, (10, 200, 748, 397))):
             press('gear'); assert root.property('page') == 1 and find(root, 'switch').isVisible() and not find(root, 'connect').isVisible()
             for on, bad in ((0, 0), (1, 0), (0, 1), (0, 2)):
                 root.setProperty('autoStart', on); root.setProperty('autoFailed', bad); QTest.qWait(20)
+                helpText = find(root, 'hudHelp')
+                assert helpText.y()+helpText.height() <= find(root, 'resizeSwitch').y(), (on, bad)
                 calls.clear(); press('switch'); assert calls == [8 if on else 7], calls
                 if name == 'start': view.grabWindow().save(str(base/f'out/settings-{on}{bad}.png'))
             root.setProperty('autoFailed', 0)
+            for enabled in (0, 1):
+                root.setProperty('resizeEnabled', enabled)
+                calls.clear(); press('resizeSwitch')
+                if name == 'start' and enabled: view.grabWindow().copy(8, 56, 752, 856).save(str(base/'out/settings-live.png'))      # docs/live-tile-setting.png
+                assert calls == ([] if state.get('running') == 1 else [29 if enabled else 28]), (name, calls)
             press('tab1'); assert root.property('page') == 2; press('tab0'); assert root.property('page') == 1; press('tab1'); QTest.qWait(20)
             view.grabWindow().save(str(base/f'out/{name}-test.png')); calls.clear()
             press('button0'); press('button1')
@@ -125,16 +132,29 @@ for key, value in dict(placeX=8, placeY=499, placeWidth=748, placeHeight=397, ba
     root.setProperty(key, value)
 QTest.qWait(60)
 header, logo = find(root, 'header'), find(root, 'logo')
-assert header.isVisible() and (header.y(), header.height()) == (320, 179) and logo.width() == 106
+assert header.isVisible() and (header.y(), header.height()) == (320, 173) and logo.width() == 106 and find(root, 'logoField').width() == 160
+assert abs(logo.y()+logo.height()/2-173/2) < 1
 view.grabWindow().save(str(base/'out/header-tile.png'))
-# Whatever it says, the words stay above the button and all of it stays below the radio's part
+# With live video: the same title, and the picture in all of the rest
+for key, value in dict(videoWidth=748, videoHeight=397, videoY=0, touchWide=912, tileVideo=1, playing=1).items():
+    root.setProperty(key, value)
+QTest.qWait(40); video, name_ = find(root, 'carplay'), find(root, 'headerText')
+assert (header.y(), header.height()) == (320, 173) and name_.mapToItem(root, QPointF(0, 0)).x() == 180 and abs(name_.y()+name_.height()/2-173/2) < 1 and abs(logo.mapToItem(root, QPointF(logo.width()/2, logo.height()/2)).x()-88) < 1
+assert (video.mapToItem(root, QPointF(0, 0)).x(), video.mapToItem(root, QPointF(0, 0)).y(), video.width(), video.height()) == (8, 499, 748, 397)
+calls.clear(); QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, QPoint(708, 500)); QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, QPoint(8, 895))
+assert [(c & 1023, c >> 10 & 1023) for c in calls] == [(853, 1)]*2 + [(0, 482)]*2, calls
+view.grabWindow().save(str(base/'out/header-live.png')); calls.clear()
+for key in ('tileVideo', 'playing'): root.setProperty(key, 0)
+QTest.qWait(20)
+# Whatever it says, the words stay above the button, all of it below the title, and the button where touches arrive
 for name, state in states.items():
     for key in good:
         root.setProperty(key, state.get(key, 0))
     QTest.qWait(20)
     words, wide = find(root, 'tileWords'), find(root, 'wide')
-    assert words.mapToItem(root, QPointF(0, 0)).y() >= 499 and words.y()+words.height() <= wide.y(), (name, words.property('text'))
-    assert wide.mapToItem(root, QPointF(0, wide.height())).y() <= 499+397, name
+    assert words.mapToItem(root, QPointF(0, 0)).y() >= 392 and words.y()+words.height() <= wide.y(), (name, words.property('text'))
+    assert wide.mapToItem(root, QPointF(0, 0)).y() >= 499 and wide.mapToItem(root, QPointF(0, wide.height())).y() <= 499+397-12, name
+    if name in ('plug', 'bad'): view.grabWindow().save(str(base/f'out/panel-{name}.png'))
 for key in good:
     root.setProperty(key, states['play'].get(key, 0))
 QTest.qWait(20)
@@ -152,6 +172,26 @@ b, w, t = (find(root, n) for n in ('wide', 'tileWords', 'wideText'))
 def middle(o): return o.mapToItem(root, QPointF(o.width()/2, o.height()/2))
 assert b.isVisible() and not find(root, 'carplay').isVisible() and abs(middle(b).x()-384) < 2 and middle(w).y() < middle(b).y() and t.property('lineCount') == 1 and t.width() < b.width()-40
 press('wide'); assert asked == [1] and not calls; asked.clear()
+# In the live tile only the margins open the whole screen. Both ends of the video
+# must reach the phone, even when the banner leaves just 397 pixels.
+for key, value in dict(videoWidth=589, videoHeight=397, videoY=0, tileVideo=1).items():
+    root.setProperty(key, value)
+QTest.qWait(20)
+assert find(root, 'carplay').isVisible() and not b.isVisible()
+calls.clear()
+QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, QPoint(89, 200))
+QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, QPoint(677, 596))
+points = [(c & 1023, c >> 10 & 1023) for c in calls]
+assert points == [(0, 0)]*2 + [(910, 482)]*2 and not asked, (points, asked)
+QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, QPoint(30, 240))
+assert asked == [1] and len(calls) == 4
+asked.clear(); calls.clear()
+QTest.mousePress(view, Qt.LeftButton, Qt.NoModifier, QPoint(384, 399))
+QTest.mouseMove(view, QPoint(550, 500)); QTest.qWait(30)
+QTest.mouseRelease(view, Qt.LeftButton, Qt.NoModifier, QPoint(550, 500))
+gesture = [(c & 1023, c >> 10 & 1023, c >> 20) for c in calls]
+assert gesture[0] == (456, 242, 17) and (713, 365, 19) in gesture and gesture[-1] == (713, 365, 16) and not asked, gesture
+root.setProperty('tileVideo', 0)
 root.setProperty('playing', 0)
 QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, QPoint(300, 240))
 assert asked == [1] and not problems, (asked, problems)

@@ -9,7 +9,7 @@ static HANDLE snap(DWORD,DWORD) { at_=0; return (HANDLE)2; } static BOOL shut(HA
 static HANDLE opened(DWORD,BOOL,DWORD id) { assert(id==61); return (HANDLE)61; } static BOOL rd(HANDLE h,const void *a,void *to,DWORD n,DWORD *g) { assert(h==(HANDLE)61); if(!there) return 0; memcpy(to,&mem[(size_t)a],n); *g=n; return 1; }
 static BOOL wr(HANDLE h,void *a,const void *from,DWORD n,DWORD *g) { assert(h==(HANDLE)61 && ((size_t)a==0xd03f9 && n==1 || (size_t)a==0xe1034 && n==4)); if(!may || !there) return 0; memcpy(&mem[(size_t)a],from,n); *g=n; ++puts_; return 1; }
 static LONG (*handler)(void**); static void *add(DWORD,LONG(*f)(void**)) { handler=f; return (void*)f; }
-void *GetProcAddressW(HANDLE,const wchar_t *n) { const std::pair<std::wstring,void*> f[]={{L"ReadProcessMemory",(void*)rd},{L"WriteProcessMemory",(void*)wr},{L"OpenProcess",(void*)opened},{L"CreateToolhelp32Snapshot",(void*)snap},{L"CloseToolhelp32Snapshot",(void*)shut},{L"Process32First",(void*)proc},{L"Process32Next",(void*)proc},{L"AddVectoredExceptionHandler",(void*)add}}; for(auto &x:f) if(x.first==n) return x.second; assert(!"a name"); return 0; }
+void *GetProcAddressW(HANDLE,const wchar_t *n) { const std::pair<std::wstring,void*> f[]={{L"ReadProcessMemory",(void*)rd},{L"?RequestStartUpCarPlayEvent@IPI_HMIManager@@SA?AW4IPI_RESULT@@XZ",(void*)+[] { return 0; }},{L"WriteProcessMemory",(void*)wr},{L"OpenProcess",(void*)opened},{L"CreateToolhelp32Snapshot",(void*)snap},{L"CloseToolhelp32Snapshot",(void*)shut},{L"Process32First",(void*)proc},{L"Process32Next",(void*)proc},{L"AddVectoredExceptionHandler",(void*)add}}; for(auto &x:f) if(x.first==n) return x.second; assert(!"a name"); return 0; }
 int main() {
     unsigned char &s=mem[0xd03f9]; using namespace quiet;
     // Another program: read, never written
@@ -33,6 +33,13 @@ int main() {
       set(0xe1034,0); shown=1; for(int i=0;i<200;i++) { set(0xe1034,0); label(); } assert(!is() && !named); shown=0; label();   // it does not want to
       may=false; shown=1; label(); assert(!named && !is()); may=true; shown=0; label(); shown=1; label(); assert(is()==5); onCrash(0); assert(!is()); over=0; named=0; shown=0; renamed=0;
       set(0xe1034,5); s=0; drop(); repair(); assert(!is()); drop(); set(0xe1034,5); mem[0xe100c]=1; repair(); assert(is()==5); mem[0xe100c]=0; set(0xe1034,0); drop(); }
+    // "Start automatically" is off: the phone is plugged in and nothing begins
+    { auto set=[&](size_t a,unsigned v) { memcpy(&mem[a],&v,4); }; static int calls; assert(program || find()); change=[] { ++calls; return 0; }; const int w=puts_;
+      auto go=[&](int s) { for(int i=0;i<s*5;i++) { begin(); clock_+=200; } };
+      set(NoPhone,1); set(Begun,0); go(30); assert(!calls); set(NoPhone,0); go(4); assert(!calls); go(3); assert(calls==1); go(12); assert(calls==1); go(60); assert(calls==3);
+      set(NoPhone,1); go(1); set(NoPhone,0); go(3); set(Begun,1); go(30); assert(calls==3); set(Begun,3); go(30); assert(calls==3);      // the radio begins by itself
+      set(Begun,0); here=1; go(30); assert(calls==3); here=0; go(4); assert(calls==3); go(3); assert(calls==4); here=1; go(30); assert(calls==4); here=0;
+      set(NoPhone,9); go(30); set(NoPhone,0); set(Begun,77); go(30); assert(calls==4); never=true; set(Begun,0); go(30); assert(calls==4 && puts_==w); never=false; drop(); go(30); assert(calls==4); }
     // Left on by a run that was killed; the radio's own use for a moment is not touched
     s=1; repair(); assert(!s); drop(); wanted=0; over=1; run(0); assert(handler && !s); puts(said.c_str()); puts("OK");
 }

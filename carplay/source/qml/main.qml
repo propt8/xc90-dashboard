@@ -9,7 +9,7 @@ Item {
     property int placeHeight: 0
     property int banner: 0
     property int full: 0
-    property string version: "1.0.13-xc90.15"
+    property string version: "1.0.13-xc90.16"
     property int stripHeight: 48
     property int tripSeconds: -1
     property int tripMetres: -1
@@ -44,6 +44,14 @@ Item {
     property int hudSync: 0
     property int hudDeliveryError: 0
     property int tripCount: 0
+    property int resizeEnabled: 0
+    property int tileVideo: 0
+    property int touchWide: 748                          // what the right edge of the picture is for the phone
+    property int videoWidth: 0
+    property int videoHeight: 0
+    property int videoY: 0
+    // The radio keeps the touches in the upper part of the open tile (banner), but its own titles are only 66 high. Ours is too, and
+    // what is below it begins 6 lines later: so much higher than the part that can be touched. Buttons stay in that part.
     property int activePane: 0
     property int nativeHost: 0
     property int running: 0
@@ -168,22 +176,23 @@ Item {
     Rectangle {
         objectName: "header"
         visible: !!activePane && banner>0
-        x: placeX; y: placeY-banner; width: placeWidth; height: banner
-        color: "#09090b"; clip: true
-        Image { objectName: "logo"; x: 16; anchors.verticalCenter: parent.verticalCenter; source: "logo.png" }
+        // All of the part where the touches are the radio's. Icon and words stand in line with those of the radio's tiles above
+        x: placeX; y: placeY-banner; width: placeWidth; height: Math.max(0,banner-6)
+        color: "#17171d"; clip: true
+        Rectangle { objectName: "logoField"; width: 160; height: parent.height; color: "#2a2c34" }
+        Image { objectName: "logo"; x: 80-width/2; anchors.verticalCenter: parent.verticalCenter; width: Math.min(106,parent.height-8); height: width; smooth: true; source: "logo.png" }
         Text {
             objectName: "headerText"
-            x: 126; anchors.verticalCenter: parent.verticalCenter
-            font.pixelSize: 36; font.bold: true; color: "white"; text: "XC90 CarPlay"
+            x: 172; anchors.verticalCenter: parent.verticalCenter
+            font.pixelSize: 40; color: "white"; text: "XC90 CarPlay"
         }
-        Rectangle { x: 36; width: parent.width-72; height: 1; anchors.bottom: parent.bottom; color: "#36363b" }
     }
     Rectangle {
         id: pane
         visible: activePane || !nativeHost
         x: placeX; y: placeY
         width: placeWidth || root.width; height: placeHeight || root.height
-        color: "#09090b"; clip: true
+        color: !big && banner && !tileVideo ? "#17171d" : "#09090b"; radius: !big && banner ? 26 : 0; clip: true
         Item {
             visible: big
             width: parent.width; height: 100
@@ -206,18 +215,19 @@ Item {
             }
         }
         Column {
-            visible: !big
-            anchors.centerIn: parent; width: parent.width-72; spacing: 22
+            visible: !big && !tileVideo
+            anchors.centerIn: parent; width: parent.width-72; spacing: pane.height>440 ? 18 : 22
+            Image { visible: pane.height>440; anchors.horizontalCenter: parent.horizontalCenter; height: 150; width: Math.round(150*sourceSize.width/sourceSize.height); smooth: true; source: "devices.png" }
             Text {
                 visible: pane.height>300
-                width: parent.width; horizontalAlignment: Text.AlignHCenter; font.pixelSize: 36
+                width: parent.width; horizontalAlignment: Text.AlignHCenter; font.pixelSize: pane.height>440 ? 40 : 36
                 font.bold: true; color: "white"; text: banner ? headline : "XC90 CarPlay"
             }
             Text {
                 objectName: "tileWords"
                 width: parent.width; horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap; maximumLineCount: 3; elide: Text.ElideRight
-                font.pixelSize: 26; color: failed ? warning : secondary
+                font.pixelSize: pane.height>440 ? 28 : 26; color: failed ? warning : secondary
                 text: banner && now && !mainError && !blue ? "Open CarPlay on the centre display." :
                       running || blue || libraries ? words : "Open full screen to get started."
             }
@@ -315,10 +325,10 @@ Item {
             Text {
                 id: explainStart; objectName: "explain"
                 x: 22; y: 120; width: parent.width-44; wrapMode: Text.WordWrap; font.pixelSize: 24; color: autoFailed ? warning : secondary
-                text: autoFailed===2 ? "It went off by itself: the app did not open the last two times it was started with the car. You can turn it on again." :
-                          autoFailed ? "The setting could not be changed. Close the app, open it and try again." :
-                          autoStart ? "On (experimental). XC90CarPlay gets ready about a minute after the car is started. After the next start, open the app once: only then does it stay on. If the app does not open, restart the car once more, or plug in a USB stick with a file named XC90CarPlay-off." :
-                                      "Off. Experimental: turn it on to have CarPlay open by itself when you plug in the iPhone."
+                text: autoFailed===2 ? "Off after two failed starts. You can enable it again." :
+                          autoFailed ? "Setting failed. Reopen the app and try again." :
+                          autoStart ? "On. Open once after the next start to keep it on. To disable, restart twice or use a USB file named XC90CarPlay-off." :
+                                      "Off. Opens CarPlay automatically when you plug in the iPhone. Experimental."
             }
             Rectangle {
                 id: hudOption; objectName: "autoHudSetting"
@@ -333,9 +343,25 @@ Item {
                 MouseArea { anchors.fill: parent; onClicked: root.toggleAutoHud() }
             }
             Text {
-                x: 22; y: hudOption.y+108; width: parent.width-44; font.pixelSize: 22; wrapMode: Text.WordWrap
+                objectName: "hudHelp"; x: 22; y: hudOption.y+108; width: parent.width-44; font.pixelSize: 22; wrapMode: Text.WordWrap
                 color: autoHudError ? warning : secondary
                 text: autoHudError ? autoHudWarning : "Automatiškai rodyti posūkius ant stiklo, kai „CarPlay“ perduoda maršrutą."
+            }
+            Rectangle {
+                objectName: "resizeSwitch"
+                anchors.bottom: parent.bottom; anchors.bottomMargin: 128
+                width: parent.width; height: 80; radius: 22; color: surface
+                opacity: resizeTap.enabled ? 1 : 0.5
+                Text { x: 26; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 26; color: "white"; text: "Live CarPlay tile (experimental)" }
+                Rectangle {
+                    anchors.right: parent.right; anchors.rightMargin: 24; y: 12; width: 98; height: 56; radius: 28
+                    color: resizeEnabled ? positive : "#525257"
+                    Rectangle { x: resizeEnabled ? 46 : 4; y: 4; width: 48; height: 48; radius: 24; color: "white" }
+                }
+                MouseArea {
+                    id: resizeTap; anchors.fill: parent; enabled: running!==1 && blue!==1 && libraries!==1
+                    onClicked: root.probe(resizeEnabled ? 29 : 28)
+                }
             }
             Text {
                 x: 22; anchors.bottom: parent.bottom; anchors.bottomMargin: 40; width: parent.width-44
@@ -430,23 +456,37 @@ Item {
         // The touch surface follows the same pixel bounds as the native GL viewport.
         Rectangle {
             objectName: "carplay"
-            x: 0; y: tripPanel.videoY; width: tripPanel.videoW; height: tripPanel.videoH
-            visible: !!playing && big && !tripPanel.expanded; z: 1; color: "black"
+            x: Math.floor((parent.width-width)/2); y: tileVideo ? root.videoY : tripPanel.videoY
+            width: tileVideo ? root.videoWidth : tripPanel.videoW; height: tileVideo ? root.videoHeight : tripPanel.videoH
+            visible: !!playing && ((big && !tripPanel.expanded) || !!tileVideo); z: 1; color: "black"
             Text { anchors.centerIn: parent; font.pixelSize: 26; color: secondary; text: "Waiting for CarPlay…" }
-            MouseArea {
-                id: finger
-                anchors.fill: parent; enabled: !!full; preventStealing: true
-                // One number: x, y, 1 the finger is down, 2 it moves
-                function tell(m,bits) {
-                    var x=Math.max(0,Math.min(747,Math.round(m.x*747/Math.max(1,width-1)))), y=Math.max(0,Math.min(807,Math.round(m.y*807/Math.max(1,height-1))));
-                    root.probe(0x1000000+x+y*1024+bits*0x100000);
+            // As Qt 5.1 has it. It says nothing of a finger that leaves while there are more than maximumTouchPoints,
+            // so all of them are let in and the third is left out here.
+            MultiPointTouchArea {
+                id: finger; objectName: "fingers"
+                anchors.fill: parent; enabled: !!full || !!tileVideo
+                minimumTouchPoints: 1; maximumTouchPoints: 10
+                property var slots: ({})                 // which of the two a touch is
+                // One number for one finger: x, y, 1 down and 3 moves, and which of the two it is.
+                function tell(points,bits) {
+                    for(var i=0;i<points.length;i++) {
+                        var p=points[i], id=p.pointId;
+                        if(slots[id]===undefined) {
+                            var used=0;
+                            for(var k in slots) used|=1<<slots[k];
+                            if(!bits || used===3) continue;
+                            slots[id]=used&1;
+                        }
+                        var rows=tileVideo ? 484 : 808;
+                        var x=Math.max(0,Math.min(touchWide-1,Math.floor(p.x*touchWide/width))), y=Math.max(0,Math.min(rows-1,Math.floor(p.y*rows/height)));
+                        root.probe(0x1000000+x+y*1024+bits*0x100000+slots[id]*0x800000);
+                        if(!bits) delete slots[id];
+                    }
                 }
-                property int lastX: 0
-                property int lastY: 0
-                onPressed: { lastX=mouse.x; lastY=mouse.y; tell(mouse,1) }
-                onPositionChanged: { lastX=mouse.x; lastY=mouse.y; tell(mouse,3) }
-                onReleased: tell(mouse,0)
-                onCanceled: tell({x:lastX,y:lastY},0)
+                onPressed: tell(touchPoints,1)
+                onUpdated: tell(touchPoints,3)
+                onReleased: tell(touchPoints,0)
+                onCanceled: tell(touchPoints,0)
             }
         }
         Rectangle {
@@ -475,7 +515,7 @@ Item {
                 }
             }
         }
-        // A touch anywhere in the tile opens the whole screen, nothing else.
-        MouseArea { id: larger; anchors.fill: parent; z: 3; enabled: !full && !!nativeHost; onClicked: root.wantsFullScreen() }
+        // A touch outside live video still opens the whole screen.
+        MouseArea { id: larger; anchors.fill: parent; z: tileVideo ? 0 : 3; enabled: !full && !!nativeHost; onClicked: root.wantsFullScreen() }
     }
 }

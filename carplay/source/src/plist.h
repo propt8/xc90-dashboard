@@ -65,6 +65,20 @@ public:
         return true;
     }
     unsigned small(Ref r) const { Big v=0; return number(r,v) && v<=0xffffffffu ? (unsigned)v : 0; }
+    // A number with a sign or a fraction, cut to a whole one; none: it is not there, or beyond a million
+    int whole(Ref r,int none) const {
+        Big v=0;
+        if(r.at && d[r.at]>>4==2) {
+            const unsigned w=1u<<(d[r.at]&15);
+            if((w!=4 && w!=8) || r.at+1+w>table) return none;
+            v=be(r.at+1,w);
+            double x; if(w==8) memcpy(&x,&v,8); else { float f; const unsigned u=(unsigned)v; memcpy(&f,&u,4); x=f; }
+            return x>-1e6 && x<1e6 ? (int)x : none;
+        }
+        if(!number(r,v)) return none;
+        const long long n=(long long)v;
+        return n>-1000000 && n<1000000 ? (int)n : none;
+    }
     bool truth(Ref r) const { Big v=0; return r.at && (d[r.at]==9 || (number(r,v) && v)); }
     // Plain text only, cut to the room
     bool text(Ref r,char *to,unsigned room) const {

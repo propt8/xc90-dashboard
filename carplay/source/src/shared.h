@@ -7,16 +7,27 @@
 namespace shared {
 // Sound on its way: one side puts, the other takes. turn goes up with every new stream.
 struct Sound { enum : unsigned { Size=1u<<16 }; unsigned turn,on,kind,call,rate,channels,in,out; short data[Size]; };    // kind: 1 music, 2 speech, 3 other
+// App -> receiver: the place granted by the radio. Receiver -> app: the phone's confirmed area.
+// Hidden in 'confirmed' means the regular, full-only session. Unknown keeps full
+// video available, but we cannot yet tell which rectangle would get a touch.
+// The open tile is 748 x 576. The radio takes the touches in its upper 179 lines, and that cannot be changed: our title covers them (main.qml),
+// and the picture fills the 397 lines below it, where every touch is the phone's.
+// The phone has one scale for all its layouts: the smallest needs 240 points of height. With 397 lines it went from 2 down to 1.65, on the whole
+// screen too: smaller icons and bar (its own log, logi68). So the picture for the tile is made larger, 912 x 484, and drawn smaller, in the same
+// shape. Canvas: the width of the picture that holds both; the whole screen takes the left 748 of it, and is drawn line for line.
+enum : unsigned { Hidden=0, Whole=1, Tile=2, Unknown=3, Canvas=912, TileHeight=484, MainWidth=748, MainHeight=808 };
 struct Area {
     enum : unsigned { MicSize=1u<<14 };
     unsigned queue[6]; unsigned char ring[projection::Queue::Capacity];      // as queue.h reads it
-    unsigned stop,wantMain,fingers,finger[64];           // fingers: how many were put; x | y<<10 | down<<20
+    unsigned stop,wantMain,fingers,finger[64];           // fingers: how many were put; x | y<<10 | down<<20 | id<<23 (id: which of the two)
     unsigned keys,key[8];                                // the car's buttons for the phone, put like the fingers: 3 play or pause, 4 next, 5 previous
     unsigned guidance,guideAt; // advisory only. No road names or destination.
     unsigned hudPermit,hudState,hudBeat;
     check::Status status;
     Sound sound[2];                                      // the main one, and directions
     unsigned soundReady,soundError,source,taken,returned,gaps,cuts;      // source: what the car plays, as its own CarPlay is told (quiet.h). taken: how often another source took the car's sound away; returned: how often it came back on its own
+    unsigned duck;                                       // since when the phone wants its music softer for a voice, 0: it does not (session.h)
+    unsigned duckMs; int duckTo;                         // how fast, and to how many decibels, 1: not said
     unsigned routed,asked;                               // route.h: the radio can be asked for CarPlay as its source; when it was, 0 never
     unsigned window;                                     // the last sign of the app's window: the radio may close it (reopen.h)
     unsigned seen;                                       // it is on the screen
@@ -29,6 +40,8 @@ struct Area {
     struct { unsigned stop,step,error,beat,done,hotspot,devices,knocks,tries,way,far; } blue; // CarPlay without a cable (bluetooth.h, hotspot.h)
     // on: the app wants it without a cable. The rest is what the phone is told of the receiver; known: it is there
     struct { unsigned on,known,port; char id[40],mac[18]; unsigned char number[6]; } air;
+    unsigned across;                                     // how much of the width of its picture the phone uses, 0: not said (session.h)
+    unsigned place,confirmed,expand;                     // expand: the phone asks the app for the whole screen
     unsigned micMode;                                     // the microphone is set up for a call (voice.h); to be undone
     unsigned micRate,micIn,micOut; short mic[MicSize];
     unsigned routeRetry; // request discovery only, never permission to project
@@ -43,7 +56,7 @@ static bool open() {
     auto create=lib ? (HANDLE(*)(HANDLE,void*,DWORD,DWORD,DWORD,const wchar_t*))GetProcAddressW(lib,L"CreateFileMappingW") : 0;
     auto map=lib ? (void*(*)(HANDLE,DWORD,DWORD,DWORD,DWORD))GetProcAddressW(lib,L"MapViewOfFile") : 0;
     if(!create || !map) return false;
-    HANDLE h=create(INVALID_HANDLE_VALUE,0,4,0,sizeof(Area),L"XC90CarPlayArea65");
+    HANDLE h=create(INVALID_HANDLE_VALUE,0,4,0,sizeof(Area),L"XC90CarPlayArea67");
     if(h && h!=INVALID_HANDLE_VALUE) area=(Area*)map(h,6,0,0,sizeof(Area));
     if(!area) ihu_log(L"[shared] no memory, error %u",GetLastError());
     return area!=0;

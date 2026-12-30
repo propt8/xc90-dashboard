@@ -111,10 +111,17 @@ def picture(size):
     b = open(f, 'rb').read(); i = b.index(b'avcC'); box = b[i-4:i-4+struct.unpack('>I', b[i-4:i])[0]]
     p = subprocess.check_output(['ffprobe', '-v', 'error', '-show_entries', 'packet=pos,size', '-of', 'csv=p=0', f]).decode().split()
     return box, [b[int(q):int(q)+int(s)] for s, q in (x.strip(',').split(',') for x in p)]
+canvas = 912 if os.environ.get('LIVE_TILE') else 748        # wide enough for the tile's larger picture
+def config(height, body=b'', x=0):
+    header = bytearray(128)
+    struct.pack_into('<IB', header, 0, len(body), 1)
+    struct.pack_into('<ff', header, 16, canvas, 808)
+    struct.pack_into('<ffff', header, 32, x, 0, 748 if height == 808 else canvas, height)
+    return header + body
 def stream(port, z, id, size, spoil=False):
     s = socket.create_connection((HOME, port)); key = ChaCha20Poly1305(hkdf(z, f'DataStream-Salt{id}', 'DataStream-Output-Encryption-Key'))
     box, pics = picture(size); head = lambda n, op: struct.pack('<IB', n, op)+os.urandom(123)
-    b = head(len(box)-8, 1)+box[8:]
+    b = head(len(box)-8, 1)+box[8:] if spoil else config(808, box[8:])
     for i, p in enumerate(pics):
         h = head(len(p)+16, 0); c = key.encrypt(struct.pack('<IQ', 0, i), p, h)
         if spoil: b += h+bytes(16)+c[16:]
@@ -136,8 +143,20 @@ try:
     # A second visit: paired already, everything on one line.
     l = Line(port); info = l.ask('GET', '/info', {'qualifier': ['txtAirPlay']}); auth(l); z = verify(l, car); info2 = l.ask('GET', '/info'); assert info == info2
     d = {x['type']: x for x in info['displays']}
-    assert list(d)==[110] and (d[110]['widthPixels'], d[110]['heightPixels'])==(748,808)
-    assert 'initialURL' not in d[110]
+    tile = bool(os.environ.get('LIVE_TILE'))
+    for which, live in ((110, tile),):
+        screen = d[which]
+        assert screen['initialViewArea'] == 0 and screen['adjacentViewAreas'] == ([1] if live else [])
+        assert len(screen['viewAreas']) == (2 if live else 1)
+        assert all(v['viewAreaTransitionControl'] == live for v in screen['viewAreas'])
+    if tile:
+        for i, (height, top) in enumerate(((808, 0), (484, 0))):
+            area = d[110]['viewAreas'][i]
+            assert area['safeArea']['drawUIOutsideSafeArea'] is False      # true takes the round corners away
+            for rect, y in ((area, 0), (area['safeArea'], top)):
+                assert (rect['originXPixels'], rect['originYPixels'], rect['widthPixels'], rect['heightPixels']) == (0, y, 912 if i else 748, height-y)
+    assert list(d)==[110] and (d[110]['widthPixels'], d[110]['heightPixels'])==(912 if tile else 748,808) and 'initialURL' not in d[110]
+    assert all(x['audioOutputFormats'] == 0x800 for x in info['audioFormats'] if x['type'] == 101)    # of several the phone takes the lowest
     assert info['features'] == 0x6144540380 and info['modes']['appStates'][1]['speechMode'] == -1.0 and len(info['audioFormats']) == 8 and all(x['type'] < 102 and x['audioOutputFormats'] < 0x1000 for x in info['audioFormats']) and len(info['hidDevices'][0]['hidDescriptor']) == 109
     icon = info['oemIcons'][0]; assert info['oemIconVisible'] is True and info['oemIconLabel'] == 'XC90 CarPlay' and icon['imageData'][:4] == b'\x89PNG' and struct.unpack('>II', icon['imageData'][16:24]) == (120, 120) == (icon['widthPixels'], icon['heightPixels'])
     l.ask('SETUP', 'rtsp://x/1', b'nope', 400); l.ask('SETUP', '/1', b'bplist00'+b'\xff'*60, 400)
@@ -161,18 +180,77 @@ try:
         from route_phone import setup_route
         setup_route(l,e,Line,z,hkdf)
     e.ask('POST', '/command', {'type': 'x'})
-    s1, n1 = stream(m['dataPort'], z, big, '748x808')
+    s1, n1 = stream(m['dataPort'], z, big, f'{canvas}x808')
     said = []
-    while len(said) < 11: said.append(plistlib.loads(e.message()[2]))
+    while len(said) < 13: said.append(plistlib.loads(e.message()[2]))
     assert [x for x in said if x['type'] == 'requestUI'] == [{'type':'requestUI','params':{'url':'nowplaying:'}}], said
     assert not any(x['type'] == 'changeModes' for x in said), said
+    assert not any(x['type']=='showUI' for x in said)
     at = lambda b: (b[1], b[2] | b[3] << 8, b[4] | b[5] << 8)
-    fingers = [at(x['hidReport']) for x in said if x['type'] == 'hidSendReport' and x['uuid'] == '2a2a2a2a' and len(x['hidReport']) == 12 and x['hidReport'][6:] == bytes([1, 0, 0, 0, 0, 0])]
-    assert fingers == [(1, 100, 200), (1, 310, 510), (0, 310, 510)] and {'type': 'forceKeyFrame', 'params': {'uuid': d[110]['uuid']}} in said, said
+    touches = [x['hidReport'] for x in said if x['type'] == 'hidSendReport' and x['uuid'] == '2a2a2a2a' and len(x['hidReport']) == 12]
+    # The first finger alone, exactly as before: reports where the second one is not down and at the origin.
+    fingers = [at(b) for b in touches if b[6:] == bytes([1, 0, 0, 0, 0, 0])]
+    assert fingers[:3] == [(1, 100, 200), (1, 310, 510), (0, 310, 510)] and {'type': 'forceKeyFrame', 'params': {'uuid': d[110]['uuid']}} in said, said
+    # Both fingers down at once: the second one carries its own place.
+    both = [b for b in touches if b[1] == 1 and b[7] == 1]
+    assert both and (both[0][8] | both[0][9] << 8, both[0][10] | both[0][11] << 8) == (600, 400), both
     keys = [x['hidReport'] for x in said if x['type'] == 'hidSendReport' and x['uuid'] == '2a2a2a2c']; assert keys == [b'\3', b'\0', b'\4', b'\0', b'\5', b'\0'], keys
     m = l.ask('SETUP', '/1', {'streams': [{'type': 111, 'streamConnectionID': 7}, {'type': 100, 'audioType': 'media', 'audioFormat': 0x800, 'streamConnectionID': 9}, {'type': 130}]})['streams']
     # A phone caching the previous display must not start another video stream.
     assert [x['type'] for x in m] == [100] and m[0]['streamConnectionID'] == 9
+    if tile:
+        uuid = d[110]['uuid']
+        scenario = os.getenv('LIVE_TILE')
+        def update(index):
+            head, headers, body = e.message()
+            assert head == 'POST /command RTSP/1.0'
+            assert plistlib.loads(body) == {'type': 'updateViewArea', 'params': {
+                'uuid': uuid, 'viewAreaIndex': index, 'adjacentViewAreas': [1-index], 'animationDurationMillis': 10}}
+            return int(headers['CSeq'])
+        def reply(seq=None, status=200):
+            cseq = '' if seq is None else f'CSeq: {seq}\r\n'
+            e.send(f"RTSP/1.0 {status} Reply\r\n{cseq}\r\n".encode())
+        def sync():
+            e.ask('POST', '/command', {'type': 'x'})  # the reply was read before the next press
+        def request(params):
+            l.ask('POST', '/command', {'type': 'requestViewArea', 'params': params})
+        # The radio moved to its tile with both streams running and both fingers down.
+        for remaining in (1, 0):
+            report = plistlib.loads(e.message()[2])
+            assert report['type'] == 'hidSendReport' and report['uuid'] == '2a2a2a2a'
+            assert report['hidReport'][1] + report['hidReport'][7] == remaining
+        first = update(1)                             # radio initiated; no dock press
+        reply(900, 400)                               # unrelated and malformed numbers cannot consume a slot
+        reply('bad')
+        reply(5)                                      # out of order, followed by delayed HID and key frame replies
+        for i in range(1, first):
+            if i != 5: reply(None, 400 if i == 1 else 200)
+        if scenario == 'geometry':
+            s1.sendall(config(485))                   # changed rectangle, unchanged coded dimensions
+            time.sleep(2.8)
+        else:
+            reply()                                   # the phone omits CSeq
+        sync()
+        request({'uuid': 'other', 'viewAreaIndex': 0})
+        request({'uuid': uuid})
+        request({'uuid': uuid, 'viewAreaIndex': 9})
+        request({'uuid': uuid, 'viewAreaIndex': 0})
+        reply(update(0))
+        sync()
+        request({'uuid': uuid, 'viewAreaIndex': 1})
+        last = update(1)
+        if scenario in ('timeout', 'silent'):
+            s1.sendall(config(484, x=float('nan')) + config(484, x=1))
+            restore = update(0)                       # one recovery attempt, even if the radio stays small
+            reply()                                   # late success belongs to the shrink
+            if scenario == 'timeout':
+                reply(restore)
+            else:
+                time.sleep(2.8)                       # no recovery reply either
+                s1.sendall(config(808))               # late confirmation resumes full-screen touch
+            sync()
+        else:
+            reply(last, 400)                          # stay on the original layout, no retries
     assert l.ask('POST', '/feedback') == {'streams': [{'type': 100, 'sampleRate': 44100}]}
     # Music: two channels, highest byte first. The third packet is lost, the fifth comes twice.
     def sound(port, id, n, seq, value, count):
@@ -197,6 +275,7 @@ try:
     assert [(x['resourceID'], x['transferType']) for x in owner if isinstance(x, dict)] == [(2, 3), (2, 4), (2, 3), (2, 1), (2, 2)], owner
     assert owner[0]['unborrowConstraint'] == 500 and owner[3]['takeConstraint'] == 500 and owner[3]['borrowConstraint'] == 100 and owner[5:] == [b'\1', b'\0'], owner
     l.ask('POST', '/command', {'type': 'modesChanged', 'params': {'resources': [{'resourceID': 1, 'entity': 1}, {'resourceID': 2, 'entity': 2, 'permanentEntity': 1}]}})
+    l.ask('POST', '/command', {'type': 'duckAudio', 'params': {'durationMs': 250, 'volume': -14.5}}); l.ask('POST', '/command', {'type': 'unduckAudio', 'params': {'durationMs': 250}}); l.ask('POST', '/command', {'type': 'duckAudio', 'params': {'durationMs': -3, 'volume': -900}}); l.ask('POST', '/command', {'type': 'duckAudio'})
     l.ask('POST', '/command', {'type': 'modesChanged', 'params': {'long': 'y'*40000}}); l.ask('TEARDOWN', '/1', {'streams': [{'type': 100}]}); assert l.ask('POST', '/feedback') == b''
     l.ask('TEARDOWN', '/1', {}); l.s.close(); time.sleep(.3)
     # Somebody without the key gets nothing and stops nobody.
@@ -211,12 +290,32 @@ if hud:
     assert 'TEST_HUD 102598' in out and 'TEST_HUD 8' in out, out[-1400:]
     assert out.rsplit('TEST_HUD ',1)[1].startswith('0')
 else: assert 'TEST_HUD ' not in out and 'TEST_GLASS' not in out
-st = out.split('status ')[1]
-assert f'main {n1} 748x808 map 0 0x0 broken 0 audio 6 ended 1' in st and 'paired 1 verified 1 chip 1 session 1 offers 1 live 1 events 1' in st, st
+for x in ('by -14 dB (1: not said) within 250 ms', 'by -144 dB (1: not said) within 0 ms', 'by 1 dB (1: not said) within 0 ms'): assert x in out, x
+if tile:
+    assert out.count("dock asks for full") == out.count("dock asks for Home") == 1
+    assert 'status 400 CSeq present value 900' in out and 'CSeq invalid' in out
+    assert 'status 400 CSeq absent' in out and 'matched 1 via FIFO' in out
+    assert '[view] area 0 accepted: 1' in out and 'VideoConfig canvas 912 x 808' in out
+    if scenario == 'geometry':
+        assert 'area 1 confirmed by VideoConfig' in out and 'area 912 x 485' in out
+    else:
+        assert f'matched {first} via FIFO' in out and out.count('[view] area 1 accepted: 1') == 1
+    if scenario in ('timeout', 'silent'):
+        assert 'invalid rectangle' in out and out.count('requesting area 0') == 1
+        assert f'expected {restore} head {last} matched {last} via FIFO' in out
+        assert out.count('[view] asked for area') == 4
+        if scenario == 'silent':
+            assert 'full video only, touch paused' in out and 'full area restored by VideoConfig' in out
+        else:
+            assert out.count('[view] area 0 accepted: 1') == 2
+    else:
+        assert '[view] area 1 accepted: 0' in out
+st = out.rsplit('status ', 1)[1]
+assert f'main {n1} {canvas}x808 map 0 0x0 broken 0 audio 6 ended 1' in st and 'paired 1 verified 1 chip 1 session 1 offers 1 live 1 events 1' in st, st
 p = struct.unpack('<3520h', open(work+'/data/sound', 'rb').read()[:7040]); music = lambda n: tuple(-300+1000*n+i for i in range(704))
 assert p[:1408] == music(0)+music(1) and p[1408:2112] == (0,)*704 and p[2112:3520] == music(3)+music(4) and all(x in out for x in ('borrowed from the phone: 1', 'gets its sound back: 1', 'taken from the phone: 1', 'way 2: 1', 'of the sound: 2, for good 1'))
 assert 'Private' not in out and my_id.decode() not in out
-for f, want in (('main', f'748,808,{n1}'),):
+for f, want in (('main', f'{canvas},808,{n1}'),):
     n = subprocess.check_output(['ffprobe', '-v', 'error', '-count_frames', '-show_entries', 'stream=nb_read_frames,width,height', '-of', 'csv=p=0', work+f'/data/{f}.h264']).decode().strip()
     assert n == want, (f, n, want)
 print('OK')

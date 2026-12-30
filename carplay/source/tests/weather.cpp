@@ -88,24 +88,64 @@ int main() {
     loc.stop();
     static xc90::Preview map{};
     static unsigned char pixels[748*808*3/2]={1};
-    pixels[748*808]=128; pixels[748*676]=55;
+    pixels[748*808]=128; pixels[748*320]=55;
     map.publish(pixels,748,808,now); assert(!map.ready());
     map.start();
     map.publish(pixels,640,480,now); assert(!map.ready());
     map.publish(pixels,748,808,now); assert(map.ready());
     pixels[0]=2; map.publish(pixels,748,808,now+1);
-    assert(map.take(2,3) && map.pixels[0]==2 && map.pixels[748*676]==128);
+    assert(map.take(2,3) && map.pixels[0]==2 && map.pixels[748*320]==128);
     pixels[0]=3; map.publish(pixels,748,808,now+2);
     assert(map.pixels[0]==2 && map.stamp==now+1);
     map.done(); map.publish(pixels,748,808,now+3);
     assert(map.valid(now+4) && !map.valid(now+1600));
     static unsigned char fitted[640*480*3/2];
-    memset(pixels,78,748*676); memset(pixels+748*808,135,748*338);
-    map.publish(pixels,748,808,now+3);
-    assert(map.take(2,3)); map.fit(fitted); map.done();
-    assert(fitted[34*640+110]==78 && fitted[413*640+529]==78);
-    assert(!fitted[34*640+109] && !fitted[414*640+110]);
-    assert(fitted[480*640+17*640+110]==135 && fitted[480*640+206*640+529]==135);
+    // A flat frame or a missing card must release the cluster, not show the map.
+    auto render=[&] {
+        map.publish(pixels,748,808,now+3);
+        assert(map.take(2,3));
+        bool found=map.fit(fitted);
+        map.done();
+        return found;
+    };
+    memset(pixels,185,748*808); memset(pixels+748*808,128,748*404);
+    assert(!render());
+    auto box=[&](unsigned x,unsigned y,unsigned w,unsigned h,unsigned char v) {
+        for(unsigned j=0;j<h;++j) memset(pixels+(j+y)*748+x,v,w);
+    };
+    // Two layouts, both with a separate secondary maneuver below the street.
+    for(unsigned width:{356u,300u}) {
+        memset(pixels,185,748*808);
+        box(10,10,width,148,72);
+        assert(!render());
+        box(36,38,58,14,230); box(78,48,16,34,230);
+        box(132,42,110,24,235);
+        box(38,110,width-60,18,240);
+        box(10,158,width,48,42);
+        box(0,218,748,94,251); // unrelated map
+        for(unsigned y=5;y<79;++y) for(unsigned x=10;x<10+width;x+=2) {
+            pixels[748*808+y*748+x]=145;
+            pixels[748*808+y*748+x+1]=80;
+        }
+        assert(render());
+        unsigned first=640,last=0;
+        for(unsigned y=0;y<480;++y) for(unsigned x=0;x<640;++x) {
+            unsigned v=fitted[y*640+x];
+            if(v) assert(x>=88 && x<552 && y>=34 && y<414 && v<=240);
+            if(v>=225 && y>224) { if(x<first) first=x; if(x>last) last=x; }
+        }
+        assert(last>first+360); // street nearly fills the width, never a miniature portrait
+        assert(fitted[640*480+112*640+320]==145 && fitted[640*480+112*640+321]==80);
+        // No previous turn survives an unrelated screen.
+        memset(pixels,185,748*808);
+        assert(!render());
+        memset(pixels+748*808,128,748*404);
+    }
+    static unsigned char padded[912*808*3/2];
+    padded[319*912+747]=99; padded[(808+159)*912+747]=132;
+    map.publish(padded,912,808,now);
+    assert(map.take(2,3) && map.pixels[320*748-1]==99 && map.pixels[480*748-1]==132);
+    map.done();
     map.stop(); map.start(); assert(!map.valid(now+4));
     map.publish(pixels,748,808,0xfffffff0); assert(map.valid(5));
     puts("PASS: session distance, map freeze and recovery, location, timeout, weather route isolation and nonblocking map preview");

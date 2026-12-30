@@ -11,14 +11,14 @@ enum : U { Answers=1, Found=2, Agreed=4 };                // what the app is tol
 static volatile U stop;
 static struct { HANDLE (*open)(); DWORD (*echo)(HANDLE,DWORD,const void*,WORD,const void*,void*,DWORD,DWORD); BOOL (*close)(HANDLE); } icmp;
 static sock::S line=sock::None;
-static U phone,phonePort,sent,refused;
+static U phone,phonePort,sent,refused; static int fault;
 static U swap(U v) { return v>>24|(v>>8&0xff00)|(v&0xff00)<<8|v<<24; }
 static sock::Address address(U ip,U port) { sock::Address a=sock::any(); const U n=swap(ip); memcpy(a.b+4,&n,4); sock::setPort(a,port); return a; }
 static void question(U ip,const char *name,U kind) {
     static u8 q[400];
     const U n=dns::question(q,sizeof q,name,kind);
     if(!n) return;
-    if(sock::sendTo(line,q,n,address(ip,5353))==(int)n) ++sent; else if(!refused++) ihu_log(L"[call] a question does not go out: %d",sock::fault());
+    if(sock::sendTo(line,q,n,address(ip,5353))==(int)n) ++sent; else { ++refused; const int e=sock::fault(); if(e!=fault) { fault=e; ihu_log(L"[call] a question does not go out: %d",e); } }      // the same reason is told once
 }
 static void look(U ip) { question(ip,"_carplay-ctrl._tcp.local",12); }
 static void listen() {
@@ -60,8 +60,8 @@ static DWORD run(void*) {
     const bool tells=finder::load();
     if(tells) finder::announce();
     static u8 alive[256]; static U why[4],times[4];
-    U at=1,round=0,here=0,askedAt=0,pause=0,tries=0,lookedAt=0;
-    phone=phonePort=sent=refused=0; memset(alive,0,sizeof alive); memset(why,0,sizeof why); memset(times,0,sizeof times);
+    U at=1,round=0,toldAt=0,here=0,askedAt=0,pause=0,tries=0,lookedAt=0;
+    phone=phonePort=sent=refused=0; fault=0; memset(alive,0,sizeof alive); memset(why,0,sizeof why); memset(times,0,sizeof times);
     while(!stop) {
         if(finder::joined) { tries=0; pause=3000; askedAt=GetTickCount(); Sleep(200); continue; }        // it is here
         if(tells && finder::ref[0]) { sock::S s=(sock::S)finder::api.socket(finder::ref[0]); u8 ready=0; if(sock::wait(&s,1,&ready,1)>0 && ready && finder::api.process(finder::ref[0])) finder::drop(0); }
@@ -93,7 +93,7 @@ static DWORD run(void*) {
         }
         // The first addresses are given to guests first; all of them each fourth time.
         if(++at>(round%4==3 ? 254u : (U)Few)) {
-            if(round<4 || round%8==7) ihu_log(L"[call] round %u: %u answer, %u questions sent, %u not; no answer: %u x %u, %u x %u, %u x %u",round+1,here,sent,refused,why[0],times[0],why[1],times[1],why[2],times[2]);
+            if(round<4 || (round%8==7 && GetTickCount()-toldAt>60000)) toldAt=GetTickCount(),ihu_log(L"[call] round %u: %u answer, %u questions sent, %u not; no answer: %u x %u, %u x %u, %u x %u",round+1,here,sent,refused,why[0],times[0],why[1],times[1],why[2],times[2]);
             at=1; ++round; here=sent=refused=0; memset(why,0,sizeof why); memset(times,0,sizeof times);
         }
     }

@@ -24,12 +24,13 @@ static bool nextFrame() {
     if(!m.take(2,3)) return false;
     bool ok=connected.get() && m.valid(GetTickCount());
     if(ok) {
-        if(selected!=m.ticket) {
-            watch.seen=false;
-            memset(motion.pixels,0,W*H);
-            memset(motion.pixels+W*H,128,W*H/2);
+        if(!m.fit(motion.pixels)) {
+            // The navigation banner vanished. Release the old turn now.
+            selected=0;
+            m.done();
+            return false;
         }
-        m.fit(motion.pixels);
+        if(selected!=m.ticket) watch.seen=false;
         selected=m.ticket;
         stamp=m.stamp;
         lastAt=watch.frame(motion.pixels,W,H,stamp);

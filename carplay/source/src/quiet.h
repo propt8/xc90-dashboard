@@ -119,6 +119,27 @@ static void step() {
     if(!put(1) || !look(v) || v!=1) { ihu_log(L"[quiet] the radio does not let us, error %u",GetLastError()); never=true; off(); return; }
     if(before) ++again; else { again=0; ihu_log(L"[quiet] the radio's CarPlay passes over its errors now"); }
 }
+// With "Start automatically" off in the car's settings a phone that is plugged in stays an ordinary USB device: the radio
+// has it change over to CarPlay only when the driver touches the icon of the car's own CarPlay. That program then asks for it
+// with a call that takes nothing, and so do we. It notes whether a phone is plugged in (0, 1: none) and how far its own CarPlay
+// is (0: nothing was begun). Both are only read. With the setting on, it has begun by itself long before.
+enum : unsigned { NoPhone=0xc2ad8, Begun=0xd0394, Patience=5000, Between=15000, Asks=3 };
+static int (*change)();
+static volatile unsigned here;                            // the phone can be seen on the cable's network, or is with us
+static unsigned idle,asks,plugged=2,begun=~0u;
+static void begin() {
+    DWORD got=0; unsigned none=1,how=0;
+    if(!program || never || !readOf(program,(const void*)(size_t)NoPhone,&none,4,&got) || got!=4 || !readOf(program,(const void*)(size_t)Begun,&how,4,&got) || got!=4) { idle=0; return; }
+    if(none>1 || how>4) { idle=0; return; }
+    if(none!=plugged || how!=begun) { plugged=none; begun=how; ihu_log(L"[start] a phone is plugged in: %u, the radio's own CarPlay is at %u",!none,how); }
+    const unsigned t=GetTickCount();
+    if(none) asks=0;
+    if(none || how || here) { idle=0; return; }
+    if(!idle) { idle=t|1; return; }
+    if((int)(t-idle)<(int)(asks ? Between : Patience) || asks>=Asks || !change) return;
+    idle=t|1; ++asks;
+    ihu_log(L"[start] the radio does not begin by itself: the phone is to change to CarPlay, time %u: %d (0 is good)",asks,change());
+}
 static LONG onCrash(void**) { over=1; if(on) put(0); if(named && program) write(labelAt,0); return 0; }
 // A run that was killed has left it on. The radio's own use of it lasts a moment only.
 static void repair() {
@@ -135,7 +156,8 @@ static DWORD run(void*) {
     auto handler=(void*(*)(DWORD,LONG(*)(void**)))GetProcAddressW(LoadLibraryW(L"coredll.dll"),L"AddVectoredExceptionHandler");
     if(handler) handler(1,onCrash);
     repair();
-    while(!over) { step(); label(); if(!never) listen(); Sleep(200); }
+    { HANDLE i=LoadLibraryW(L"IPILib.dll"); void *p=i ? (void*)GetProcAddressW(i,L"?RequestStartUpCarPlayEvent@IPI_HMIManager@@SA?AW4IPI_RESULT@@XZ") : 0; memcpy(&change,&p,sizeof p); if(!p) ihu_log(L"[start] the radio has no such call"); }
+    while(!over) { step(); label(); if(!never) { listen(); begin(); } Sleep(200); }
     shown=0; label();
     for(int i=0;i<10 && !off();i++) Sleep(100);
     if(on) ihu_log(L"[quiet] the switch stays on until the phone is connected anew or the radio restarts");

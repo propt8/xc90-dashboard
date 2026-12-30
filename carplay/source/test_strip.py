@@ -85,6 +85,8 @@ Item { anchors.fill: parent; clip: true; property alias photo: image.source
 calls.clear()
 click(388,90)
 assert calls==[11] and item("mirrorButton").isVisible()
+assert item("turnLabel").property("text")=="Posūkis skydelyje"
+assert item("turnLabel").property("paintedWidth")<=item("mirrorButton").width()-16
 click(605,482)
 assert calls==[11,13,25] and video.isVisible(),calls
 update(mirroring=1)
@@ -244,7 +246,7 @@ assert calls==[22,23]
 update(page=0,autoHud=0)
 update(now=1, playing=1,placeHeight=452,placeWidth=374)
 assert video.height()==404 and video.y()==48
-check_phone(197,306,375,405)
+check_phone(197,306,374,404)
 update(full=0)
 assert not item('tripStrip').isVisible()
 assert not errors,errors
