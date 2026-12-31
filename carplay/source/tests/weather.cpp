@@ -91,6 +91,11 @@ int main() {
     pixels[748*808]=128; pixels[748*320]=55;
     map.publish(pixels,748,808,now); assert(!map.ready());
     map.start();
+    static unsigned char borrowed[768*832*3/2]={};
+    borrowed[768+12]=170; borrowed[768*832+768+5]=33;
+    map.publish(borrowed,748,808,now,borrowed+768*832,768);
+    assert(map.take(2,3) && map.pixels[748+12]==170 && map.pixels[748*321+5]==33);
+    map.done();
     map.publish(pixels,640,480,now); assert(!map.ready());
     map.publish(pixels,748,808,now); assert(map.ready());
     pixels[0]=2; map.publish(pixels,748,808,now+1);

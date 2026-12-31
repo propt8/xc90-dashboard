@@ -21,7 +21,19 @@ static unsigned made;
 static volatile bool heard;                               // a choice was heard once, now or in an earlier drive
 static bool noted;
 static wchar_t file[340];
+static volatile bool dead;
+// The program dies: a line that nobody answers must not stay. Killed, it cannot do that: then the receiver is started once more for it (receiver.cpp)
+static LONG onCrash(void **p) {
+    if(!fault::fatal(p)) return 0;
+    dead=true;
+    const unsigned to=CarPlay; DWORD n=0;
+    for(unsigned i=0;at && i<rows;i++) if(ours>>i&1) quiet::writeOf(fourth::hmi,(void*)(size_t)(at+i*step_),&to,width,&n);
+    ours=0;
+    return 0;
+}
 static void begin(const wchar_t *base) {
+    auto handler=(void*(*)(DWORD,LONG(*)(void**)))GetProcAddressW(LoadLibraryW(L"coredll.dll"),L"AddVectoredExceptionHandler");
+    if(handler) handler(1,onCrash);
     wsprintfW(file,L"%sdata\\choice.bin",base);
     HANDLE h=CreateFileW(file,GENERIC_READ,FILE_SHARE_READ,0,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,0);
     if(h==INVALID_HANDLE_VALUE) return;
@@ -99,7 +111,7 @@ static void keep(bool here) {
     const unsigned t=GetTickCount();
     // The end is not put off
     if((here || !ours) && lookAt && (int)(t-lookAt)<(int)(at ? (unsigned)Often : (unsigned)Look)) return;
-    if((!here && !ours && made) || fourth::never || !quiet::readOf || !quiet::writeOf) return;
+    if(dead || (!here && !ours && made) || fourth::never || !quiet::readOf || !quiet::writeOf) return;
     lookAt=t|1;
     note();
     // Its place is asked for anew each time the numbers do not look like apps: the HMI may have begun anew

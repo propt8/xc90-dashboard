@@ -21,8 +21,9 @@ static std::atomic<bool> stuck{false}; static unsigned char o_release(void*) { i
 static std::atomic<int> micAsks,mic2Asks,micLoud{800}; static std::atomic<bool> wake; static unsigned char o_mic2(void*) { ++mic2Asks; if(wake) micLoud=1200; tell(7,1); return 1; } static unsigned char o_micgive2(void*) { tell(8,0); return 1; }
 static unsigned char o_mic(void*) { ++micAsks; tell(10,1); return 1; } static unsigned char o_micgive(void*) { tell(11,0); return 1; } static unsigned char o_dev(void*,int t,DWORD *d) { *d=10+t; return 1; } static unsigned char o_mute(void*,int on) { assert(!on); return 1; }
 static std::vector<short> heard; static std::atomic<int> queued; static std::mutex hm;
-static std::atomic<int> named_[4],stall{-1},opened_{-1}; static int p_open(HANDLE *h,unsigned d,const Format *f,DWORD,DWORD,DWORD) { opened_=(int)d; if(d<4) { ++named_[d]; if(d==2 ? f->channels!=1 || f->rate!=24000 : f->rate!=48000) return 1; *h=(HANDLE)5; return 0; } assert(f->channels==2 && f->bytes==f->rate*4); ++opens[d-10]; if(f->rate!=48000) return 1; *h=(HANDLE)3; return 0; }
-static int p_ok(HANDLE,Header*,unsigned) { return 0; } static int p_ok1(HANDLE) { return 0; }
+static std::atomic<int> named_[4],stall{-1},opened_{-1}; static std::atomic<bool> broken{false}; static int p_open(HANDLE *h,unsigned d,const Format *f,DWORD,DWORD,DWORD) { if(broken) return 4; opened_=(int)d; if(d<4) { ++named_[d]; if(d==2 ? f->channels!=1 || f->rate!=24000 : f->rate!=48000) return 1; *h=(HANDLE)5; return 0; } assert(f->channels==2 && f->bytes==f->rate*4); ++opens[d-10]; if(f->rate!=48000) return 1; *h=(HANDLE)3; return 0; }
+// The media output of the car takes only buffers at a multiple of four. More is asked for here, or it could be so by chance
+static int p_ok(HANDLE,Header *h,unsigned) { return (size_t)h->data&63 ? 11 : 0; } static int p_ok1(HANDLE) { return 0; }
 static std::vector<Header*> line; static void player() { for(;;) { Header *h=0; { std::lock_guard<std::mutex> l(hm); if(!line.empty()) { h=line[0]; line.erase(line.begin()); heard.insert(heard.end(),(short*)h->data,(short*)(h->data+h->length)); } } Sleep(h && h->length==960 ? 20 : 10); if(h) __atomic_fetch_or(&h->flags,Done,__ATOMIC_RELEASE); } }
 static std::vector<Header*> held; static int p_write(HANDLE,Header *h,unsigned) { std::lock_guard<std::mutex> l(hm); if(stall>=0 && opened_==stall) { held.push_back(h); return 0; } line.push_back(h); return 0; }
 static std::string orders; static std::atomic<unsigned> micRate_{16000}; static int r_message(HANDLE h,unsigned what,DWORD v,DWORD) { assert(h==(HANDLE)10); char b[20]; snprintf(b,20,"%x:%u ",what,(unsigned)v); std::lock_guard<std::mutex> l(m); orders+=b; return 0; }
@@ -42,11 +43,12 @@ static void open(int i,unsigned kind,unsigned rate,unsigned channels) { auto &s=
 static void feed(int i,unsigned ms,double hz,int loud) { auto &s=area->sound[i]; const unsigned part=s.rate/100; for(unsigned t=0;t<ms;t+=10) { unsigned in=s.in; for(unsigned k=0;k<part;k++) for(unsigned c=0;c<s.channels;c++) { s.data[in%shared::Sound::Size]=(short)((c?-1:1)*loud*sin(2*M_PI*hz*((t/10)*part+k)/s.rate)); in++; } __atomic_store_n(&s.in,in,__ATOMIC_RELEASE); Sleep(10); } }
 static std::vector<short> since(size_t from) { std::lock_guard<std::mutex> l(hm); return std::vector<short>(heard.begin()+from,heard.end()); } static size_t mark() { std::lock_guard<std::mutex> l(hm); return heard.size(); }
 static double power(const std::vector<short> &v,double hz,int c) { double a=0,b=0; size_t n=v.size()/2; for(size_t i=0;i<n;i++) { a+=v[2*i+c]*cos(2*M_PI*hz*i/48000); b+=v[2*i+c]*sin(2*M_PI*hz*i/48000); } return n?2*sqrt(a*a+b*b)/n:0; }
-static void lentTest(); static void mediaTest(); static void noticeTest();
+static void lentTest(); static void mediaTest(); static void noticeTest(); static void endTest();
 int main(int n,char **v_) {
-    area=new shared::Area(); std::thread(player).detach(); std::thread(recorder).detach(); begin(); while(!area->soundReady) Sleep(10);
+    area=new shared::Area(); if(n>1 && !strcmp(v_[1],"end")) { radio=true; area->borrowed=lent::Phone; area->soundError=2; } std::thread(player).detach(); std::thread(recorder).detach(); begin(); while(!area->soundReady) Sleep(10);
     if(n>1 && !strcmp(v_[1],"media")) mediaTest();
     if(n>1 && !strcmp(v_[1],"notice")) noticeTest();
+    if(n>1 && !strcmp(v_[1],"end")) endTest();
     if(n>1) lentTest();
     // Music at the phone's rate comes out at the car's, unbroken.
     open(0,1,44100,2); feed(0,900,400,10000); size_t a=mark(); feed(0,500,400,10000); auto v=since(a); int jump=0; for(size_t i=2;i<v.size();i++) jump=std::max(jump,abs(v[i]-v[i-2])); wprintf(L"music %.0f, jump %d, gaps %u cuts %u\n",power(v,400,0),jump,area->gaps,area->cuts); assert(ours && opens[4]==2-1 && power(v,400,0)>7000 && jump<1100);
@@ -145,6 +147,11 @@ static void mediaTest() {
     assert(xc90::display.command(25,true) && area->preview.enabled());
     assert(xc90::display.command(26,true) && !area->preview.enabled());
     assert(xc90::display.command(25,false) && !area->preview.enabled());
+    area->nativeMap=1;
+    assert(xc90::display.command(25,true) && !area->preview.enabled());
+    assert(xc90::display.command(33,true) && area->nativeMap==2);
+    assert(xc90::display.command(34,true) && area->nativeMap==1);
+    area->nativeMap=0;
     auto strip=xc90::Display::viewport(pane,xc90::display.mode());
     assert(strip.y==112 && strip.h==808);
     assert(loud_() && named_[0]==opensBefore && area->keys==keys && !area->stop);
@@ -174,5 +181,24 @@ static void noticeTest() {
       clear_(); { std::lock_guard<std::mutex> l(::m); assert(levels=="300:-10 300:0 300:-10 300:0 "); levels.clear(); } open(1,3,44100,2); area->duckMs=250; area->duckTo=-14; area->duck=GetTickCount()|1; feed(1,300,1000,9000); feed(1,1200,1000,20); assert(said_()=="1:13 "); area->duck=0; feed(1,1200,1000,20); assert(said_()=="1:13 0:13 "); { std::lock_guard<std::mutex> l(::m); assert(levels=="250:-14 250:0 "); } area->sound[1].on=0; Sleep(200);
       // The radio refuses, twice: the second output as before, and it is not asked again
       clear_(); refuses=1; grantInfo=true; open(1,3,44100,2); feed(1,900,1000,9000); assert(infoAsks>infos2); area->sound[1].on=0; Sleep(2300); open(1,3,44100,2); feed(1,700,1000,9000); area->sound[1].on=0; Sleep(2300); refuses=0; clear_(); open(1,3,44100,2); feed(1,700,1000,9000); assert(said_().empty() && noticeFails>1); area->sound[1].on=0; Sleep(2300); }
+    fwprintf(stdout,L"OK\n"); fflush(stdout); _Exit(0);
+}
+// The fifth part, a run of its own (voice end): what others have left behind, and an output that fails for a while.
+static void endTest() {
+    auto said_=[&] { std::lock_guard<std::mutex> l(::m); return lentTo; }; auto stereo=[](unsigned ms) { auto &s=area->sound[0]; static int at; for(unsigned t=0;t<ms;t+=10) { unsigned in=s.in; for(int k=0;k<441;k++,at++) { s.data[in++%shared::Sound::Size]=(short)(8000*sin(2*M_PI*400*at/44100)); s.data[in++%shared::Sound::Size]=0; } __atomic_store_n(&s.in,in,__ATOMIC_RELEASE); Sleep(10); } };
+    // The radio has ended the app before while it held its sound back for a call: given back at once
+    Sleep(200); assert(said_()=="0:11 " && !area->borrowed && !area->soundError); { std::lock_guard<std::mutex> l(::m); lentTo.clear(); }
+    // Music in stereo, speech in mono, music again: left stays left
+    size_t a; std::vector<short> v; auto sides=[&] { stereo(900); a=mark(); stereo(400); v=since(a); wprintf(L"left %.0f, right %.0f\n",power(v,400,0),power(v,400,1)); return power(v,400,0)>6000 && power(v,400,1)<600; };
+    open(0,1,44100,2); assert(sides()); area->sound[0].on=0; Sleep(300); open(0,2,24000,1); feed(0,800,500,8000); area->sound[0].on=0; Sleep(400); open(0,1,44100,2); assert(sides());
+    // The receiver dies in the middle: the microphone is closed, and the car is not asked for its sound any more
+    __atomic_store_n(&area->micRate,16000u,__ATOMIC_RELEASE); stereo(600); assert(area->micIn); { std::lock_guard<std::mutex> l(hm); assert(!empty_.empty()); }
+    silent=1000; shared::hush(); Sleep(400); { std::lock_guard<std::mutex> l(hm); assert(empty_.empty()); } Sleep(1500); const int before=asks; Sleep(3000); assert(asks==before && !wanted && !area->duck);
+    // The output fails longer than six tries take: told, and it plays again with the next stream
+    broken=true; open(0,1,44100,2); stereo(4500); assert(area->soundError==2); broken=false; area->sound[0].on=0; Sleep(300); open(0,1,44100,2); assert(sides() && !area->soundError);
+    // The same within one stream: after a while
+    broken=true; tell(6,0); again=1; stereo(4500); assert(area->soundError==2); broken=false; stereo(FailedRest); assert(sides() && !area->soundError);
+    // A button does not wait
+    broken=true; tell(6,0); again=1; stereo(4500); assert(area->soundError==2); broken=false; again=1; assert(sides() && !area->soundError);
     fwprintf(stdout,L"OK\n"); fflush(stdout); _Exit(0);
 }

@@ -1,11 +1,14 @@
 """Simulated phone side of the optional route channel. No car or network services."""
 import plistlib,struct,time
 
-def setup_route(line,events,stream,key,derive):
+def setup_route(line,events,stream,key,derive,pending=None):
     def read():
         h,headers,b=events.message()
         events.send(("RTSP/1.0 200 OK\r\nCSeq: "+headers["CSeq"]+"\r\n\r\n").encode())
         x=plistlib.loads(b)
+        if pending is not None and x["type"] in ("showUI","forceKeyFrame"):
+            pending.append(x)
+            return read()
         assert x["type"]=="iAPSendMessage", x["type"]
         return x["params"]["data"]
     marker=bytes.fromhex("ff 55 02 00 ee 10")

@@ -1,13 +1,14 @@
 #pragma once
 #include "xc90/display.h"
+#include "eglimage.h"
 namespace hw {
 // Called only by the direct afterRendering connection. Repaint the last
 // texture even between decoder callbacks since Qt clears its framebuffer.
 static Rect where;                                       // of the picture, from the lower left corner
 static Counter broken,tile,across;                       // across: how much of the width is shown (shared.h)
-static U paint() {
-    static U program, tex[2], width, height;
-    bool playing=motion.active.get() && !source.paused() && !broken.get();
+static U paint(bool show) {
+    static U program, packedProgram, tex[2], width, height;
+    bool playing=motion.active.get() && motion.takes.get() && !broken.get();
     if(!program && (!playing || !motion.ready.get())) return 0;
     static HANDLE lib=LoadLibraryW(L"libGLESv2.dll");
     if(!lib) return 120;
@@ -53,15 +54,11 @@ static U paint() {
 #undef SP_GL
 #undef SP_WIDE
     if(!playing) {
-        DeleteTextures(2,tex); DeleteProgram(program); program=0;
+        DeleteTextures(2,tex); DeleteProgram(program); program=width=0;
+        if(packedProgram) { DeleteProgram(packedProgram); packedProgram=0; }
         return 0;
     }
-    bool init=!program;
-    const U vw=motion.vw,vh=motion.vh;
-    const bool sized=init || width!=vw || height!=vh;
-    if(init) {
-        program=CreateProgram();
-        if(!program) return 135;
+    if(!program) {
         const char *src[]={
             "attribute vec2 p; \n#ifdef GL_FRAGMENT_PRECISION_HIGH\nvarying highp vec2 uv,at;\n#else\nvarying mediump vec2 uv,at;\n#endif\nuniform vec2 crop; void main(){gl_Position=vec4(p,0.,1.);at=p;uv=(p*vec2(.5,-.5)+.5)*crop;}",
             // The phone sends full range, BT.601.
@@ -74,16 +71,32 @@ static U paint() {
             "gl_FragColor=vec4(y+1.402*c.y,y-.344*c.x-.714*c.y,y+1.772*c.x,1.);"
             "float d=length(max((abs(at)-1.)*bend.xy+1.,0.));"
             "gl_FragColor.rgb*=bend.x>0.?clamp((1.-d)/bend.z+.5,0.,1.):1.;}"};
-        for(U i=0;i<2;i++) {
-            U shader=CreateShader(i?0x8B30:0x8B31);
-            ShaderSource(shader,1,src+i,0); CompileShader(shader);
-            AttachShader(program,shader); DeleteShader(shader);
+        auto link=[&](const char *fragment) -> U {
+            U id=CreateProgram();
+            if(!id) return 0;
+            const char *sources[]={src[0],fragment};
+            for(U i=0;i<2;i++) {
+                U shader=CreateShader(i?0x8B30:0x8B31);
+                ShaderSource(shader,1,sources+i,0); CompileShader(shader);
+                AttachShader(id,shader); DeleteShader(shader);
+            }
+            BindAttribLocation(id,0,"p"); LinkProgram(id);
+            int linked=0; GetProgramiv(id,0x8B82,&linked);
+            if(!linked) { DeleteProgram(id); return 0; }
+            return id;
+        };
+        program=link(src[1]);
+        if(!program) return 135;
+        if(!motion.copyOnly.get()) {
+            packedProgram=link(native::fragment);
+            if(!packedProgram) native::disable(L"shader");
         }
-        BindAttribLocation(program,0,"p"); LinkProgram(program);
-        int linked=0; GetProgramiv(program,0x8B82,&linked);
-        if(!linked) { DeleteProgram(program); program=0; return 135; }
         GenTextures(2,tex);
     }
+    const bool fresh=motion.claim(Motion::Fresh,Motion::Drawing);
+    const bool upload=fresh || motion.claim(Motion::Retained,Motion::Drawing);
+    if(!upload && !width) return 0;
+    const U vw=upload?motion.vw:width,vh=upload?motion.vh:height;
     const U texture=0xDE1, array=0x8892, unit=0x84C0;
     int viewport[4],prev,active,bound[2],buffer,align;
     GetIntegerv(0xBA2,viewport); GetIntegerv(0x8B8D,&prev);
@@ -96,40 +109,130 @@ static U paint() {
     U keys[]={0x8622,0x8623,0x8624,0x8625,0x886A,0x889F};
     for(U i=0;i<6;i++) GetVertexAttribiv(0,keys[i],attr+i);
     GetVertexAttribPointerv(0,0x8645,&ptr);
-    UseProgram(program);
+    static const float corners[]={-1,-1,1,-1,-1,1,1,1};
+    BindBuffer(array,0); EnableVertexAttribArray(0);
+    VertexAttribPointer(0,2,0x1406,0,0,corners);
+    for(U i=0;i<2;i++) { ActiveTexture(unit+i); GetIntegerv(0x8069,bound+i); }
     // The compact area starts at (0,0). Some phones keep encoding the whole canvas.
     // On the whole screen exactly one point of the picture for one of the screen, as without the tile: half a point less made it soft (logi70)
     const bool small=tile.get()!=0,both=vw==shared::Canvas || small;
+    const unsigned mode=xc90::display.mode();
+    const Rect video=small ? where : xc90::Display::viewport(where,mode);
+    show=show && mode!=xc90::Display::Details && video.w>0 && video.h>0;
+    if(fresh && !small) {
+        const auto &f=motion.frame;
+        if(f.y) shared::area->preview.publish(f.y,vw,vh,GetTickCount(),f.uv,f.pitch);
+        else shared::area->preview.publish(motion.pixels,vw,vh,GetTickCount());
+    }
     const U cut=!small && vw==shared::Canvas && across.get() && across.get()<vw ? across.get() : vw,low=small && vh==shared::MainHeight ? (U)shared::TileHeight : vh;
     const float crop[]={(float)cut/vw,(float)low/vh},last[]={(cut-.5f)/vw,(low-.5f)/vh,(cut-1.f)/vw,(low-1.f)/vh};
     // The phone rounds its corners itself, 44 lines of a picture 748 wide. A little less, for the case that it does not do it in one of the layouts
     const float radius=small ? 33.f : 40.f;
     const float bend[]={both ? where.w/2/radius : 0.f,both ? where.h/2/radius : 0.f,1/radius};
-    // The IHU uses softfp. Pass a pointer so the driver and the compiler agree.
-    Uniform2fv(GetUniformLocation(program,"crop"),1,crop); Uniform3fv(GetUniformLocation(program,"bend"),1,bend); Uniform4fv(GetUniformLocation(program,"last"),1,last);
-    bool upload=motion.ready.get();
-    for(U i=0;i<2;i++) {
-        ActiveTexture(unit+i); GetIntegerv(0x8069,bound+i); BindTexture(texture,tex[i]);
-        U fmt=i?0x190A:0x1909;
-        if(init) {
-            Uniform1i(GetUniformLocation(program,i?"chroma":"luma"),i);
-            for(U k=0;k<4;k++) TexParameteri(texture,0x2800+k,k<2?0x2601:0x812F);
+    auto direct=[&]() -> bool {
+        const auto &f=motion.frame;
+        if(!packedProgram || motion.copyOnly.get()) return false;
+        const U pitch=f.pitch;
+#define OPTIONAL(n,r,...) static auto n=(r(*)(__VA_ARGS__))GetProcAddressW(lib,L"gl" L## #n); if(!n) { native::disable(L"gl" L## #n); return false; }
+        OPTIONAL(Finish,void,void);
+        OPTIONAL(GenFramebuffers,void,int,U*);
+        OPTIONAL(DeleteFramebuffers,void,int,U*);
+        OPTIONAL(BindFramebuffer,void,U,U);
+        OPTIONAL(FramebufferTexture2D,void,U,U,U,U,int);
+        OPTIONAL(CheckFramebufferStatus,U,U);
+        OPTIONAL(ReadPixels,void,int,int,int,int,U,U,void*);
+#undef OPTIONAL
+        ActiveTexture(unit);
+        U name=0;
+        GenTextures(1,&name);
+        if(!name) { GetError(); native::disable(L"texture"); return false; }
+        BindTexture(texture,name);
+        for(U k=0;k<4;k++) TexParameteri(texture,0x2800+k,k<2?0x2601:0x812F);
+        auto image=native::acquire(lib,f);
+        bool ok=!GetError() && image;
+        UseProgram(packedProgram);
+        const int mode=GetUniformLocation(packedProgram,"mode");
+        float extent[]={(float)vw,(float)vh,(float)(pitch/4),(float)f.rows};
+        const int area=GetUniformLocation(packedProgram,"extent");
+        Uniform1i(GetUniformLocation(packedProgram,"image"),0);
+        // Probe each buffer twice, including after OMX has reused its memory.
+        if(ok && fresh && image->checks<2) {
+            static Byte sample[32*8*4];
+            int old=0; U target=0,fb=0;
+            GetIntegerv(0x8CA6,&old);
+            GenTextures(1,&target); GenFramebuffers(1,&fb);
+            if(target && fb) {
+                BindTexture(texture,target);
+                TexParameteri(texture,0x2801,0x2600);
+                TexImage2D(texture,0,0x1908,32,8,0,0x1908,0x1401,nullptr);
+                BindFramebuffer(0x8D40,fb);
+                FramebufferTexture2D(0x8D40,0x8CE0,texture,target,0);
+                BindTexture(texture,name);
+            }
+            ok=target && fb && CheckFramebufferStatus(0x8D40)==0x8CD5 && !GetError();
+            if(ok) {
+                // Compare exact bytes. Linear filtering can blend neighbouring texels.
+                TexParameteri(texture,0x2800,0x2600); TexParameteri(texture,0x2801,0x2600);
+                const bool dither=IsEnabled(0xBD0);
+                if(dither) Disable(0xBD0);
+                Uniform4fv(area,1,extent); Uniform1i(mode,0);
+                Viewport(0,0,32,8); DrawArrays(5,0,4);
+                ReadPixels(0,0,32,8,0x1908,0x1401,sample);
+                if(dither) Enable(0xBD0);
+                TexParameteri(texture,0x2800,0x2601); TexParameteri(texture,0x2801,0x2601);
+                const int match=native::compare(f,vw,vh,sample);
+                ok=!GetError() && match>=0 && (!match || !native::order || match==native::order);
+                if(ok && match) {
+                    native::order=match;
+                    ++image->checks;
+                }
+            }
+            BindFramebuffer(0x8D40,old);
+            DeleteFramebuffers(1,&fb); DeleteTextures(1,&target);
         }
-        if(sized) TexImage2D(texture,0,fmt,vw>>i,vh>>i,0,fmt,0x1401,0);
-        if(upload) TexSubImage2D(texture,0,0,0,vw>>i,vh>>i,fmt,0x1401,motion.pixels+i*vw*vh);
-    }
-    width=vw; height=vh;
-    const unsigned mode=xc90::display.mode();
-    if(upload && !small) shared::area->preview.publish(motion.pixels,vw,vh,GetTickCount());
-    static const float corners[]={-1,-1,1,-1,-1,1,1,1};
-    BindBuffer(array,0); EnableVertexAttribArray(0);
-    VertexAttribPointer(0,2,0x1406,0,0,corners);
-    // Keep consuming and uploading frames while the local panel is open.
-    // The receiver, audio and selected map continue normally.
-    const Rect video=small ? where : xc90::Display::viewport(where,mode);
-    if(mode!=xc90::Display::Details && video.h>0 && video.w>0) {
-        Viewport(video.x,video.y,video.w,video.h);
-        DrawArrays(5,0,4);
+        if(ok && native::order) {
+            Uniform1i(mode,native::order);
+            extent[0]=(float)cut; extent[1]=(float)low;
+            Uniform2fv(GetUniformLocation(packedProgram,"crop"),1,extent);
+            Uniform4fv(area,1,extent);
+            Uniform3fv(GetUniformLocation(packedProgram,"bend"),1,bend);
+            if(show) { Viewport(video.x,video.y,video.w,video.h); DrawArrays(5,0,4); }
+        }
+        // Never return client memory to OMX while the GPU might still read it.
+        Finish();
+        DeleteTextures(1,&name);
+        if(GetError() || !ok) {
+            native::disable(L"import, pixel check or draw");
+            native::finishTrial(false);
+            for(int i=0;i<8 && GetError();i++) {}
+            return false;
+        }
+        if(native::trial==native::Trying && show && image->checks) {
+            native::finishTrial(true);
+            if(motion.copyOnly.get()) return false;
+            ihu_log(L"[video] EGLImage verified, stride %u rows %u order %d",pitch,f.rows,native::order);
+        }
+        return native::order!=0;
+    };
+    const bool imported=upload && motion.frame.y && direct();
+    if(imported) width=0; // the ordinary textures no longer hold the latest picture
+    else {
+        if(upload && motion.frame.y) motion.pack();
+        UseProgram(program);
+        // The IHU uses softfp. Pass a pointer so the driver and the compiler agree.
+        Uniform2fv(GetUniformLocation(program,"crop"),1,crop); Uniform3fv(GetUniformLocation(program,"bend"),1,bend); Uniform4fv(GetUniformLocation(program,"last"),1,last);
+        for(U i=0;i<2;i++) {
+            ActiveTexture(unit+i); BindTexture(texture,tex[i]);
+            U fmt=i?0x190A:0x1909;
+            if(!width) {
+                Uniform1i(GetUniformLocation(program,i?"chroma":"luma"),i);
+                for(U k=0;k<4;k++) TexParameteri(texture,0x2800+k,k<2?0x2601:0x812F);
+            }
+            if(width!=vw || height!=vh) TexImage2D(texture,0,fmt,vw>>i,vh>>i,0,fmt,0x1401,0);
+            if(upload) TexSubImage2D(texture,0,0,0,vw>>i,vh>>i,fmt,0x1401,motion.pixels+i*vw*vh);
+        }
+        width=vw; height=vh;
+        if(show) { Viewport(video.x,video.y,video.w,video.h); DrawArrays(5,0,4); }
     }
     U error=GetError();
     BindBuffer(array,attr[5]); VertexAttribPointer(0,attr[1],attr[3],attr[4],attr[2],ptr);
@@ -139,11 +242,9 @@ static U paint() {
     for(U i=0;i<2;i++) { ActiveTexture(unit+i); BindTexture(texture,bound[i]); }
     ActiveTexture(active); UseProgram(prev); PixelStorei(0xCF5,align);
     Viewport(viewport[0],viewport[1],viewport[2],viewport[3]);
+    if(upload) motion.ready.put(imported ? Motion::Retained : Motion::Empty);
     if(error) return error;
-    if(upload) {
-        motion.drawn.put(motion.drawn.get()+1);
-        motion.ready.put(0);
-    }
+    if(fresh && show) motion.drawn.put(motion.drawn.get()+1);
     return 0;
 }
 }

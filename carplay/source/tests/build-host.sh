@@ -22,6 +22,7 @@ clang++ -std=c++17 -O1 -g -w -fsanitize=${SANITIZERS:-address,undefined} -Itests
 clang++ -std=c++17 -O1 -g -Wall -Wno-unused-function -fsanitize=${SANITIZERS:-address,undefined} -fno-sanitize=function -Itests/fake tests/boot.cpp -o "$T/boot" & ids+=($!)
 clang++ -std=c++17 -O1 -g -Wall -fsanitize=${SANITIZERS:-address,undefined} tests/dns.cpp -o "$T/dns" & ids+=($!)
 clang++ -std=c++17 -O1 -g -Wall -fsanitize=${SANITIZERS:-address,undefined} tests/full.cpp -o "$T/full" & ids+=($!)
+clang++ -std=c++17 -O1 -g -Wall -Wno-unused-function -fsanitize=${SANITIZERS:-address,undefined} -Itests/fake tests/cluster.cpp -o "$T/cluster" & ids+=($!)
 for i in "${ids[@]}"; do wait "$i"; done
 clang++ -std=c++17 -O1 -g -Wall -Wno-unused-function -fsanitize=${SANITIZERS:-address,undefined} -Itests/fake tests/trip.cpp -o "$T/trip"
 clang++ -std=c++17 -O1 -g -Wall -Wno-unused-function -fsanitize=${SANITIZERS:-address,undefined} -Itests/fake tests/weather.cpp -o "$T/weather"

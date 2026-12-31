@@ -7,6 +7,8 @@
 namespace voice {
 using shared::area; using shared::Sound;
 struct Format { WORD tag,channels; DWORD rate,bytes; WORD block,bits,extra; };
+// The driver of the output for media refuses a buffer that does not begin at a multiple of four (error 11): then there is no music at all.
+// The compiler promises only two for samples, and any change elsewhere moves them. So each buffer says it itself.
 struct Header { char *data; DWORD length,recorded,user,flags,loops; Header *next; DWORD reserved; };
 enum : unsigned { Done=1, Frames=480, Buffers=6, MicSamples=480, MicBuffers=6 };
 static HANDLE core;
@@ -98,7 +100,8 @@ static unsigned part=Frames;                              // of the output's sam
 // Adds a stream to the mix, brought to the output's rate. It starts with 80 ms in hand, and again after a gap.
 static bool add(int i,int *mix,unsigned rate,int loud) {
     Sound &s=area->sound[i]; Play &p=plays[i];
-    if(p.turn!=s.turn) { p.turn=s.turn; p.on=p.trimmed=false; p.pos=0; }
+    // One sample is always left over (below). After mono that is half of a pair: left and right would be changed over
+    if(p.turn!=s.turn) { p.turn=s.turn; p.on=p.trimmed=false; p.pos=0; if(s.channels==2 && ((__atomic_load_n(&s.in,__ATOMIC_ACQUIRE)-s.out)&1)) __atomic_store_n(&s.out,s.out+1,__ATOMIC_RELEASE); }
     const unsigned c=s.channels,from=s.rate;
     unsigned have=waiting(i);
     if(p.in!=s.in) { p.in=s.in; p.came=GetTickCount(); }
@@ -182,9 +185,10 @@ static unsigned named(const wchar_t *what) {
     told=true;
     return found;
 }
+static unsigned silent=20000;                             // ms without anything from the phone: the receiver may have gone
 // On the car's main output, or on the one for spoken directions over the radio. False: it does not work.
 static bool playOn(int type) {
-    static short samples[Buffers][Frames*2]; static Header header[Buffers];
+    alignas(64) static short samples[Buffers][Frames*2]; static Header header[Buffers];
     static const DWORD tries[]={48000,44100};
     HANDLE out=0; int e=0; unsigned k=0,written=0,asked=GetTickCount(),idle=asked; bool good=true;
     const bool main=type==4,call=apart();
@@ -201,6 +205,9 @@ static bool playOn(int type) {
         if(call) { if(!apart()) break; }
         else if(main) {
             if(apart() || lendable()) break;
+            // Its stream has ended long ago. Asking on every second would keep the radio quiet
+            if(area->sound[0].on || waiting(1)>1) idle=GetTickCount();
+            if(GetTickCount()-idle>silent) break;
             if(!ours) break;                              // asking now would take it back from whoever has just got it
             if(GetTickCount()-asked>1000) { ask(resources); asked=GetTickCount(); if(!ours) break; }
         } else {
@@ -221,7 +228,6 @@ done:
     return good;
 }
 // A call, the assistant or a short sound, while the radio holds its own back (lent.h)
-static unsigned silent=20000;
 // Until the car's Bluetooth has let go of the phone it may keep the output for voices. The answer can be missed: then it is not waited for longer
 enum : unsigned { LetGoMost=2500 };
 static bool letGo() { const unsigned l=area->letting; return !l || (int)(GetTickCount()-l)>=(int)LetGoMost; }
@@ -258,7 +264,7 @@ static bool mediaReady(unsigned turn) {
     return true;
 }
 static bool playLent() {
-    static short samples[Buffers][Frames*2],mixed[Frames*2]; static Header header[Buffers];
+    alignas(64) static short samples[Buffers][Frames*2],mixed[Frames*2]; static Header header[Buffers];
     Sound &s=area->sound[0];
     const unsigned turn=turnSeen,kind=s.call ? lent::Phone : s.kind==2 ? lent::Speech : lent::Other;
     lendNew=false;
@@ -344,7 +350,7 @@ next:
 static unsigned noticeFails;
 static bool noticeWorks() { return noticeFails<2 && lent::ready(); }
 static bool playNotice() {
-    static short samples[Buffers][Frames*2]; static Header header[Buffers];
+    alignas(64) static short samples[Buffers][Frames*2]; static Header header[Buffers];
     const unsigned d=named(L"RG Output2");
     // As the phone has said; if it has not, about a third, as with its own music
     const bool told=ducked() && area->duckTo<=0;
@@ -387,6 +393,7 @@ static bool directions() {
     if(have>keep) __atomic_store_n(&s.out,s.out+(have-keep)*c,__ATOMIC_RELEASE);
     return true;
 }
+enum : unsigned { FailedRest=10000 };
 static volatile int again;                                // the driver has pressed a button for the phone: ask anew
 // Asks for the main sound. In the car it was given once and then refused for good, after another source had had it or
 // from the start (0.8.1, 0.10.0). So a refused one is asked for in other ways: after telling that we have stopped,
@@ -408,7 +415,9 @@ static DWORD run(void*) {
     core=LoadLibraryW(L"coredll.dll");
     const bool can=(take(wOpen,core,L"waveOutOpen")&take(wClose,core,L"waveOutClose")&take(wPrepare,core,L"waveOutPrepareHeader")&take(wUnprepare,core,L"waveOutUnprepareHeader")&take(wWrite,core,L"waveOutWrite")&take(wReset,core,L"waveOutReset")) && findOwner();
     if(!can) { ihu_log(L"[sound] no way to the car's sound"); area->soundError=1; return 0; }
-    unsigned failed=0,asks=0,askedAt=0,pressed=area->keys;
+    area->soundError=0;
+    if(area->borrowed) lent::ready();                     // it is given back there
+    unsigned failed=0,failedAt=0,streams=0,asks=0,askedAt=0,pressed=area->keys;
     __atomic_store_n(&area->soundReady,1u,__ATOMIC_RELEASE);
     for(;;) {
         Sleep(20);
@@ -420,8 +429,13 @@ static DWORD run(void*) {
         check();
         if(back) { back=0; if(ours) { __atomic_store_n(&area->returned,area->returned+1,__ATOMIC_RELEASE); ihu_log(L"[sound] the car's sound is back"); } }
         if(pressed!=area->keys) { pressed=area->keys; again=1; }     // of the app or of the receiver (wheel.h)
-        if(again) { again=0; asks=0; if(!wanted && area->sound[0].on) wanted=true; }
-        if(failed>5) { drop(0); drop(1); area->soundError=2; Sleep(500); continue; }
+        if(again) { again=0; asks=0; failed=0; area->soundError=0; if(!wanted && area->sound[0].on) wanted=true; }
+        // The output may only have been busy: once more for a new stream, a button, or after a while
+        if(failed>5) {
+            if(area->soundError!=2) { area->soundError=2; failedAt=GetTickCount(); streams=turnSeen+area->sound[1].turn; ihu_log(L"[sound] the output does not work, it is left for a while"); }
+            if(streams==turnSeen+area->sound[1].turn && GetTickCount()-failedAt<FailedRest) { drop(0); drop(1); Sleep(500); continue; }
+            failed=0; area->soundError=0;
+        }
         // Every second until each way was tried, then every 2 and every 5, for a minute: the phone plays, and nobody hears it.
         if(wanted && !ours && asks<16 && (!asks || GetTickCount()-askedAt>(asks<4 ? 1000u : asks<8 ? 2000u : 5000u))) { request(++asks); askedAt=GetTickCount(); }
         if(apart()) {
@@ -491,7 +505,7 @@ static struct {
 enum { Unasked, Second, First, Again };
 static volatile int how;
 static bool hear() {
-    static short samples[MicBuffers][MicSamples]; static Header header[MicBuffers];
+    alignas(64) static short samples[MicBuffers][MicSamples]; static Header header[MicBuffers];
     const bool call=area->sound[0].call!=0; const unsigned turn=turnSeen,want24=area->micRate;
     heardAt=call && (want24==8000 || want24==24000) ? want24 : 16000;
     const Format f={1,1,heardAt,heardAt*2,2,16,0}; const unsigned size=heardAt/50;

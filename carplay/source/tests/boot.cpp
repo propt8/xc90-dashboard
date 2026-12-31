@@ -65,11 +65,16 @@ int main(int c,char **v) {
     assert(boot::opened(base,app,false)==1); for(int i=0;i<4;i++) { assert(start() && disk[M]==awake && disk[T].size()==1); run(40000,false); assert(disk[M]==awake && !disk.count(T)); }
     // Asked for, and it does not come: asleep until it is seen again. Asked for and there: nothing
     run(3000,true,true); assert(disk[M]==awake); run(3000,false,true); assert(disk[M]==asleep && !disk.count(P) && boot::wanted(base)); assert(start()); run(4000,false); run(1000,true); assert(disk[M]==awake && disk.count(P)); run(40000,true); assert(!disk.count(T));
-    assert(start() && start() && disk[T].size()==2 && !start() && !boot::wanted(base) && disk[M]==asleep && !disk.count(P));
+    // Since it has worked, four short drives do no harm; five bad starts end it
+    for(int i=0;i<4;i++) { assert(start()); run(25000,false); } assert(disk[T].size()==4 && disk[M]==awake); assert(start()); run(40000,false); assert(!disk.count(T));
+    for(int i=0;i<5;i++) assert(start() && disk[T].size()==(size_t)i+1); assert(!start() && !boot::wanted(base) && disk[M]==asleep && !disk.count(P));
     // Nothing can be written: nothing is started
     disk[S]="1"; disk[M]=awake; full_=true; assert(!start()); full_=false; boot::set(base,app,false); assert(disk[M]==asleep);
     // An update brings a manifest with the line asleep
     assert(boot::set(base,app,true)); disk[M]=asleep; assert(boot::opened(base,app,true)==1 && disk[M]==awake); boot::set(base,app,false); disk[M]=awake; assert(!boot::opened(base,app,false) && disk[M]==asleep);
+    // What worked with the last version says nothing about the new one. If that keeps the window from opening, the switch goes off by itself
+    assert(boot::set(base,app,true)); disk[P]="1"; assert(boot::opened(base,app,false)==1 && disk.count(P)); disk[M]=asleep; assert(boot::opened(base,app,false)==1 && disk[M]==awake && !disk.count(P));
+    { int bad=0; for(int i=0;i<20 && boot::wanted(base);i++) { if(disk[M]==awake) { assert(start()); ++bad; run(200000,false); } else boot::opened(base,app,false); } assert(bad==2 && !boot::wanted(base) && disk[M]==asleep); }
     // The stick
     assert(!boot::stick()); stick_=1; assert(!boot::stick()); stick_=2; assert(boot::stick());
     // The command line, and Qt

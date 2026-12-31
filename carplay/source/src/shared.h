@@ -16,6 +16,13 @@ struct Sound { enum : unsigned { Size=1u<<16 }; unsigned turn,on,kind,call,rate,
 // screen too: smaller icons and bar (its own log, logi68). So the picture for the tile is made larger, 912 x 484, and drawn smaller, in the same
 // shape. Canvas: the width of the picture that holds both; the whole screen takes the left 748 of it, and is drawn line for line.
 enum : unsigned { Hidden=0, Whole=1, Tile=2, Unknown=3, Canvas=912, TileHeight=484, MainWidth=748, MainHeight=808 };
+// Keep decoding during a visible resize, but present only the agreed rectangle.
+struct MainVideo { bool decode,show; };
+static inline MainVideo mainVideo(unsigned place,unsigned confirmed) {
+    if(place==Whole) return {true,confirmed!=Tile};
+    if(place==Tile) return {confirmed==Whole || confirmed==Tile,confirmed==Tile};
+    return {false,false};
+}
 struct Area {
     enum : unsigned { MicSize=1u<<14 };
     unsigned queue[6]; unsigned char ring[projection::Queue::Capacity];      // as queue.h reads it
@@ -47,7 +54,8 @@ struct Area {
     unsigned routeRetry; // request discovery only, never permission to project
     unsigned hudTrial,hudTrialBeat,hudIdle;
     unsigned playerRequests; // UI-only. The audio thread interprets changes to keys as a request for sound.
-    xc90::Preview preview;   // micRate: 0, the phone does not listen
+    xc90::Preview preview;
+    unsigned borrowed,nativeMap;
 };
 static Area *area;
 #ifndef TEST
@@ -57,7 +65,7 @@ static bool open() {
     auto create=lib ? (HANDLE(*)(HANDLE,void*,DWORD,DWORD,DWORD,const wchar_t*))GetProcAddressW(lib,L"CreateFileMappingW") : 0;
     auto map=lib ? (void*(*)(HANDLE,DWORD,DWORD,DWORD,DWORD))GetProcAddressW(lib,L"MapViewOfFile") : 0;
     if(!create || !map) return false;
-    HANDLE h=create(INVALID_HANDLE_VALUE,0,4,0,sizeof(Area),L"XC90CarPlayArea68");
+    HANDLE h=create(INVALID_HANDLE_VALUE,0,4,0,sizeof(Area),L"XC90CarPlayArea69");
     if(h && h!=INVALID_HANDLE_VALUE) area=(Area*)map(h,6,0,0,sizeof(Area));
     if(!area) ihu_log(L"[shared] no memory, error %u",GetLastError());
     return area!=0;
@@ -68,6 +76,7 @@ static bool open();
 // ---- the receiver's side of the queue
 static void clear() {
     area->preview.stop();
+    __atomic_store_n(&area->nativeMap,0u,__ATOMIC_RELEASE);
     __atomic_store_n(&area->hudIdle,0u,__ATOMIC_RELEASE);
     __atomic_store_n(&area->hudTrial,0u,__ATOMIC_RELEASE);
     __atomic_store_n(&area->hudTrialBeat,0u,__ATOMIC_RELEASE);
@@ -81,6 +90,11 @@ static void clear() {
     for(unsigned i=0;i<sizeof area->ring/4;i++) r[i]=0;    // an old picture would be found again
     for(unsigned i=1;i<6;i++) area->queue[i]=0;
     __atomic_store_n(&area->queue[0],(unsigned)projection::Queue::Magic,__ATOMIC_RELEASE);
+}
+// The receiver has gone, or begins: nobody else ends the sound and the microphone of the one before
+static void hush() {
+    for(Sound &s:area->sound) __atomic_store_n(&s.on,0u,__ATOMIC_RELEASE);
+    area->micRate=0; area->duck=0;
 }
 // data: aligned to four bytes, the parts with their lengths in front
 static bool put(const void *data,unsigned n) {

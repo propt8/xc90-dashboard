@@ -21,9 +21,15 @@ struct Display {
             __atomic_store_n(&layout,playing && what==11 ? Details : Strip,__ATOMIC_RELEASE);
             return true;
         }
+        if(what==33 || what==34) {
+            unsigned before=what==33 ? 1u : 2u;
+            if(shared::area && playing)
+                __atomic_compare_exchange_n(&shared::area->nativeMap,&before,3u-before,false,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE);
+            return true;
+        }
         if(what==25 || what==26) {
             if(shared::area) {
-                if(what==25 && playing && showVideo()) {
+                if(what==25 && playing && showVideo() && !__atomic_load_n(&shared::area->nativeMap,__ATOMIC_ACQUIRE)) {
                     shared::area->preview.start();
                     shared::area->wantMain=1;
                 } else shared::area->preview.stop();

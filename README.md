@@ -1,10 +1,10 @@
 # XC90 Dashboard • T8
 
-## „XC90 CarPlay“ · 1.0.13-xc90.17 · IHU 3.2
+## „XC90 CarPlay“ · 1.0.13-xc90.18 · IHU 3.2
 
 **Eksperimentinis HUD bandymas ant priekinio stiklo, tik stovint ir tik su IHU 3.2.** Ši versija išbandyta kompiuteryje. Pasirinkta [bendruomenės sąsaja](https://github.com/elliotnash/sensus-hud-research) gali palikti seną rodyklę arba sutrikdyti prietaisų skydelio darbą. Programėlė pati netikrina pavaros ir ar įjungta gamyklinė navigacija.
 
-**Diegimas.** Automobiliui stovint atverk **Homebrew → Repositories → propt8/xc90-dashboard → main** ir atnaujink sąrašą. Skiltyje **Apps** į paiešką įrašyk **XC90 CarPlay**. Jei įdiegta .7–.16 versija, rinkis **Update**. Pirmą kartą rinkis diegimo rodyklę. Atskiras ID yra `0x000000CA`. „XC90 Dashboard“ lieka atskira programėlė.
+**Diegimas.** Automobiliui stovint atverk **Homebrew → Repositories → propt8/xc90-dashboard → main** ir atnaujink sąrašą. Skiltyje **Apps** į paiešką įrašyk **XC90 CarPlay**. Jei įdiegta .7–.17 versija, rinkis **Update**. Pirmą kartą rinkis diegimo rodyklę. Atskiras ID yra `0x000000CA`. „XC90 Dashboard“ lieka atskira programėlė.
 
 Ankstesnė [versija .6](https://github.com/propt8/xc90-dashboard/tree/v1.0.13-xc90.6) turėjo tą patį ID kaip „SensusCarPlay“. Nauja programėlė jos nepakeičia ir neatkuria originalo. Prieš jungdamas telefoną, senoje programėlėje išjunk „Start with the car“ ir sustabdyk seną imtuvą. Vienu metu paleisk tik vieną imtuvą. Nustatymai, įskaitant „Auto HUD“, atskiri.
 
@@ -19,11 +19,19 @@ Programa negali nustatyti, ar projekcija tikrai matoma. Į esamą viešą „web
 
 ### „CarPlay“ vaizdas
 
-**Kelionės juostelė** iš kairės į dešinę rodo pagal GPS nuvažiuotą atstumą, kiek dar galima nuvažiuoti su likusiais degalais ir kiek laiko praėjo nuo „CarPlay“ prisijungimo. Prisijungus iš naujo prasideda kita kelionė. Jei trūksta duomenų, rodomas brūkšnys. Apačioje iškart atsidaro „CarPlay“. Orų langas ir antras navigacijos srautas išjungti.
+**Kelionės juostelė** iš kairės į dešinę rodo pagal GPS nuvažiuotą atstumą, kiek dar galima nuvažiuoti su likusiais degalais ir kiek laiko praėjo nuo „CarPlay“ prisijungimo. Prisijungus iš naujo prasideda kita kelionė. Jei trūksta duomenų, rodomas brūkšnys. Apačioje iškart atsidaro „CarPlay“. Orų langas išjungtas. Pagal numatytuosius nustatymus telefonas siunčia vieną vaizdo srautą.
 
-**Prietaisų skydelis.** Stovėdamas su įjungta P pavara paleisk maršrutą. Kai viršuje kairėje matysi posūkį, bakstelėk juostelę ir pasirink **Posūkis skydelyje**. Žemėlapis lieka centre. Už vairo padidinama posūkio kortelė iš to paties kadro su rodykle, atstumu ir gatve, jei ją rodo navigacija. Tinka vientiso fono kortelė su šviesiais užrašais. Jei langas kitoks arba jį uždengia pranešimas, kortelė gali nepasirodyti arba gali būti parodytas netinkamas vaizdas.
+### Vaizdas už vairo
+
+Prieš prijungdamas telefoną atverk **Settings → Driver display**. Pasirinkimas įsigalioja iš naujo prijungus „iPhone“. Abu skydelio režimai išbandyti tik kompiuteryje. Bandyk stovėdamas su P pavara, išjungęs gamyklinę navigaciją.
+
+**Iš centro** yra numatytasis režimas. Stovėdamas su įjungta P pavara paleisk maršrutą. Kai viršuje kairėje matysi posūkį, bakstelėk juostelę ir pasirink **Posūkis skydelyje**. Žemėlapis lieka centre. Už vairo padidinama posūkio kortelė iš to paties kadro su rodykle, atstumu ir gatve, jei ją rodo navigacija. Tinka vientiso fono kortelė su šviesiais užrašais. Jei langas kitoks arba jį uždengia pranešimas, kortelė gali nepasirodyti arba gali būti parodytas netinkamas vaizdas.
 
 Pasirink **Slėpti posūkį**, kad išjungtum. Palietus „CarPlay“ vaizdą, aptikus skambutį ar balso ryšį, paslėpus viso ekrano vaizdą arba atsijungus, rodymas sustabdomas. Dingus kortelei ankstesnis posūkis išvalomas. Jei nėra naujo kadro 1,5 s arba vaizdas nekinta 8 s, senas vaizdas paslepiamas. Funkcija atskira nuo HUD ant stiklo. Delsa automobilyje dar neišmatuota.
+
+**Posūkiai** prašo „iPhone“ rodyti atskirą posūkio kortelę. Rinkis **640 × 480**, jei nori stambiausių užrašų. **Žemėlapis** prašo žemėlapio, o **Abu** ir žemėlapio, ir posūkio. „Waze“ gali nepaisyti pasirinkto režimo ir mastelio. Antras vaizdo srautas papildomai apkrauna imtuvą. Viršutinėje juostelėje galima pasirinkti **Slėpti skydelyje** arba **Rodyti skydelyje**. Jei skydelis rodo kitą navigaciją ar vėluoja, rinkis **Iš centro** ir prijunk telefoną iš naujo.
+
+**.18 pakeitimai** iš [„SensusCarPlay“ 1.0.19-beta](https://github.com/klusekP/SensusCarPlay-Source/tree/074e45c2214c0d0b349ff802e955652f7a33860b) apima skydelio nustatymus, garso buferių ir automatinio paleidimo pataisas bei sklandesnį perėjimą tarp viso ekrano ir mažo lango. Suderinamuose įrenginiuose programa bando perduoti vaizdą per EGLImage. Jei patikra nepavyksta, naudojamas ankstesnis kopijavimo būdas.
 
 **„CarPlay“ naujovės.** Iš [„SensusCarPlay“ iki 1.0.18-beta](https://github.com/klusekP/SensusCarPlay/blob/efcf641/README.md) perimti dviejų pirštų gestai, navigacijos balso, muzikos pritildymo ir pakartotinio prisijungimo laidu pataisos. Jei nori mažo „CarPlay“ lango pagrindiniame „Sensus“ ekrane, sustabdyk imtuvą ir atverk **Settings → General → Live CarPlay tile (experimental)**. Ši [Egor Blinov](https://github.com/escaton) funkcija iš pradžių išjungta. Kelionės juostelė ir posūkis skydelyje veikia viso ekrano režimu. Belaidis ryšys tebėra eksperimentinis. Naudok USB laidą.
 

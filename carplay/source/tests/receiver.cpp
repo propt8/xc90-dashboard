@@ -62,7 +62,7 @@ static int w_from(unsigned s,void *p,int n,int,void *a,int*) { sockaddr_in6 i; s
 static unsigned short bonjour; static int asks; static unsigned long e_echo(HANDLE,DWORD to,const void*,WORD n,const void*,void *r,DWORD,DWORD ms) { assert(n==8 && (to&0xffffff)==0x37a8c0); usleep(1000); auto *w=(unsigned*)r; w[0]=to; w[1]=0; if(to>>24==13 || to>>24==1) return 1; w[1]=11010; return 0; } static HANDLE e_open() { return (HANDLE)0x71; } static BOOL e_close(HANDLE h) { assert(h==(HANDLE)0x71); return 1; }
 static unsigned e_none(void*,unsigned*) { return 1; }
 static int w_to(unsigned s,const void *p,int n,int,const void *a,int) { sockaddr_in6 o; there(a,o); if(air) { auto &f=(sockaddr_in&)o; if(ntohs(f.sin_port)==5353) { ++asks; const unsigned ip=ntohl(f.sin_addr.s_addr); assert(ip>>8==0xc0a837 || ip==0xe00000fb || ip==0x7f000001); if(ip!=0xc0a8370d && ip!=0x7f000001) return n; f.sin_port=htons(bonjour); f.sin_addr.s_addr=htonl(INADDR_LOOPBACK); } } return (int)sendto((int)s,p,(size_t)n,0,(sockaddr*)&o,air?16:28); }
-static int w_close(unsigned s) { return close((int)s); } static int w_control(unsigned s,long c,unsigned *on) { assert(c==(long)0x8004667e); const int f=fcntl((int)s,F_GETFL); return fcntl((int)s,F_SETFL,*on?f|O_NONBLOCK:f&~O_NONBLOCK); } static int w_option(unsigned,int,int,const void*,int) { return 0; } static int w_error() { return errno==EINPROGRESS?10035:errno; }
+static int w_close(unsigned s) { return close((int)s); } static int w_control(unsigned s,long c,unsigned *on) { assert(c==(long)0x8004667e); const int f=fcntl((int)s,F_GETFL); return fcntl((int)s,F_SETFL,*on?f|O_NONBLOCK:f&~O_NONBLOCK); } static int w_option(unsigned,int,int,const void*,int) { return 0; } static int w_error() { return errno==EINPROGRESS || errno==EAGAIN?10035:errno; }
 static int refs; static bool announced,seen,resolved,addressed,recorded; static int listed,which,announces,addresses; static DWORD shownFor; static std::vector<std::string> numbers;
 static int w_select(int,void *r,void *w,void*,const void *t) { auto tv=(const int*)t; fd_set a,b; FD_ZERO(&a); FD_ZERO(&b); int top=0; auto s=(sock::Set*)r,x=(sock::Set*)w; sock::Set pretended={}; const bool finder=s && s->count && s->s[0]>=1000;
     if(finder) { Sleep(100); for(unsigned i=0;i<s->count;i++) { unsigned k=s->s[i]-1000; if((k==1 && !announced) || (k==2 && !seen && GetTickCount()>9000) || (k==3 && !resolved) || (k==4 && !addressed) || (k==5 && listed<2) || (k==6 && !recorded)) pretended.s[pretended.count++]=s->s[i]; } *s=pretended; return (int)s->count; }
@@ -100,12 +100,28 @@ static HANDLE t_memory(HANDLE,void*,DWORD,DWORD,DWORD,const wchar_t*) { SetLastE
 void *GetProcAddressW(HANDLE,const wchar_t *n) { static const std::map<std::wstring,void*> f={{L"CreateFileMappingW",(void*)t_memory},{L"MapViewOfFile",(void*)t_view},{L"MoveFileW",(void*)MoveFileW},{L"DeviceIoControl",(void*)ctl},{L"CreateToolhelp32Snapshot",(void*)t_snap},{L"CloseToolhelp32Snapshot",(void*)t_close},{L"Process32First",(void*)t_proc},{L"Process32Next",(void*)t_proc},{L"Module32First",(void*)t_mod},{L"Module32Next",(void*)t_mod},{L"ReadProcessMemory",(void*)t_read},{L"OpenProcess",(void*)t_open},{L"CeSetThreadPriority",(void*)t_close},{L"AddVectoredExceptionHandler",(void*)t_close},{L"WriteProcessMemory",(void*)t_read},{L"IsBadReadPtr",(void*)t_close},{L"FreeLibrary",(void*)t_close},{L"LoadLibraryExW",(void*)t_load},{L"CeGenRandom",(void*)rnd},{L"WSAStartup",(void*)w_start},{L"socket",(void*)w_open},{L"bind",(void*)w_bind},{L"listen",(void*)w_listen},{L"accept",(void*)w_accept},{L"connect",(void*)w_connect},{L"recv",(void*)w_recv},{L"send",(void*)w_send},{L"recvfrom",(void*)w_from},{L"sendto",(void*)w_to},{L"closesocket",(void*)w_close},{L"select",(void*)w_select},{L"ioctlsocket",(void*)w_control},{L"setsockopt",(void*)w_option},{L"WSAGetLastError",(void*)w_error},{L"getsockopt",(void*)w_state},{L"DNSServiceRegister",(void*)d_an},{L"DNSServiceBrowse",(void*)d_br},{L"DNSServiceResolve",(void*)d_re},{L"DNSServiceGetAddrInfo",(void*)d_ad},{L"DNSServiceRefSockFD",(void*)d_so},{L"DNSServiceProcessResult",(void*)d_pr},{L"DNSServiceRefDeallocate",(void*)d_cl},{L"IcmpCreateFile",(void*)e_open},{L"IcmpSendEcho",(void*)e_echo},{L"IcmpCloseHandle",(void*)e_close},{L"GetAdaptersInfo",(void*)e_none},{L"GetTcpTable",(void*)e_none},{L"FwpmEngineOpen0",(void*)f_open},{L"FwpmEngineClose0",(void*)f_close},{L"FwpmSubLayerAdd0",(void*)f_layer},{L"FwpmFilterAdd0",(void*)f_add}}; auto i=f.find(n); if(i==f.end()) { std::wstring w=n; assert(w.rfind(L"NGFX",0)==0 || w[0]==L'?' || w.rfind(L"egl",0)==0 || w.rfind(L"OMX",0)==0 || w.rfind(L"gl",0)==0); return 0; } return i->second; }
 static int w_state(unsigned s,int a,int b,void *v,int *n) { assert(a==0xffff && b==0x1007); socklen_t k=4; int r=getsockopt((int)s,SOL_SOCKET,SO_ERROR,v,&k); *n=4; return r; }
 int main(int c,char **v) {
+    if(c>1 && !strcmp(v[1],"display")) {
+        static shared::Area a{};
+        shared::area=&a;
+        static unsigned char p[800*600*3/2];
+        dim::connected.put(1); dim::native.put(1); dim::decoding=1;
+        dim::publish(p,748,808); assert(!dim::nextFrame());
+        for(unsigned w:{640,720,800}) {
+            dim::publish(p,w,w*3/4);
+            p[0]=42; dim::publish(p,w,w*3/4);
+            assert(dim::nextFrame() && dim::current() && dim::widthNow==w && dim::pixels[0]==42);
+        }
+        dim::stamp=GetTickCount()-1501; assert(!dim::current());
+        dim::publish(p,640,480); dim::native.put(0); assert(!dim::current());
+        dim::native.put(2); dim::publish(p,640,480);
+        assert(!dim::nextFrame() && !dim::current()); // previous decoder
+        dim::decoding=2; dim::publish(p,640,480);
+        assert(dim::nextFrame() && dim::current());
+        dim::connected.put(0); assert(!dim::current());
+        puts("OK"); return 0;
+    }
     if(c>1 && !strcmp(v[1],"programs")) {
     { unsigned w[]={640,480,0x1ceec000,0x1cdc0000}; image[0]='M'; image[1]='Z'; image[0x3c]=128; image[128+0x51]=64; memcpy(&image[4096+20],w,16); image[12288]=7; begun=0;
-      Bytes big(70000,'N'); memcpy(&big[65530],"NGFX_Show",9); disk[L"\\SD2\\APL\\MapDraw.dll"]=big; disk[L"\\APL\\Text.dll"]=Bytes(100,'e'); disk[L"\\APL\\GraphicsLib.dll"]=Bytes(5000,1); disk[L"\\SD2\\APL\\Navi.exe"]=Bytes(6000,2);
-      static int beats; programs::save(L"\\UH1\\S",[]{ ++beats; }); puts(said.substr(said.find("[programs]")-5).c_str());
-      assert(beats && disk[L"\\UH1\\S\\MapDraw.dll"]==big && !disk.count(L"\\UH1\\S\\Text.dll") && disk[L"\\UH1\\S\\GraphicsLib.dll"].size()==5000 && disk[L"\\UH1\\S\\Navi.exe"].size()==6000); auto &d=disk[L"\\UH1\\S\\Navi-pamiec.bin"]; assert(d.size()==16384 && d[12288]==7 && !memcmp(&d[4116],w,16));
-      assert(said.find("libIMGegl.dll cannot be loaded")!=said.npos && disk[L"\\UH1\\S\\GraphicsLib-pamiec.bin"]==d && disk[L"\\UH1\\S\\navi_main-dane.bin"]==d && said.find("wsegl-pamiec.bin: nothing at 0")!=said.npos && said.find("640 x 480 at 11014: 1ceec000 1cdc0000")!=said.npos && said.find("unread pages 1")!=said.npos);
       // The button: Telematics.exe and what it has loaded, read out of it; the first page cannot be read, as in the car. A second time only what is not whole.
       const std::wstring L1=L"\\UH1\\XC90CarPlay\\",O1=L"\\X\\data\\",E=L"-pamiec.bin"; Bytes w4=image; for(int i=0;i<4096;i++) w4[i]=w4[8192+i]=0; headless=true;
       auto go=[&]{ libraries::state=0; libraries::start(L"\\X\\"); assert(libraries::state==1); for(int i=0;i<3000 && libraries::state==1;i++) { usleep(1000); libraries::look(); } };
@@ -115,6 +131,22 @@ int main(int c,char **v) {
       // Already read, but not on the stick yet
       disk[O1+L"navi_main.dll"+E]=Bytes(16384,5); disk.erase(L1+L"navi_main.dll"+E); go(); assert(libraries::kept==3 && disk[L1+L"navi_main.dll"+E]==Bytes(16384,5)); puts(said.substr(said.find("[libraries]")).c_str()); for(auto &t:workers) if(t.joinable()) t.join(); }
     puts("OK"); return 0; }
+    if(c>1 && !strcmp(v[1],"mend")) {
+        // A receiver was killed: started once more it only puts back what that one has left, behind its report, and nothing else begins
+        static wchar_t w[]=L"by-app mend"; ihu_cmdline=w; disk[Data+L"plane.own"]=Bytes(4,1); disk[Data+L"odbiornik-1.txt"]=Bytes(6,1);
+        assert(!ihu_main()); puts(said.c_str()); assert(!disk.count(Data+L"plane.own") && disk[Data+L"odbiornik-1.txt"].size()==6 && !disk.count(Data+L"odbiornik-2.txt") && !shared::area && rules.empty() && workers.empty() && said.find("is gone without its end")!=said.npos && said.find("[choice]")!=said.npos && open_.empty()); puts("OK"); return 0;
+    }
+    if(c>1 && !strcmp(v[1],"slow")) {
+        // A phone that stops reading: a send is given up after two seconds, and the session with it. One that is only slow gets everything
+        signal(SIGPIPE,SIG_IGN); assert(sock::start()); int d=socket(AF_INET6,SOCK_STREAM,0); sockaddr_in6 a={}; a.sin6_family=AF_INET6; a.sin6_addr=in6addr_loopback; socklen_t k=28; assert(!bind(d,(sockaddr*)&a,28) && !listen(d,3) && !getsockname(d,(sockaddr*)&a,&k));
+        auto pair_=[&](int &far) { int s=socket(AF_INET6,SOCK_STREAM,0),n=20000; setsockopt(s,SOL_SOCKET,SO_SNDBUF,&n,4); assert(!connect(s,(sockaddr*)&a,28)); far=accept(d,0,0); setsockopt(far,SOL_SOCKET,SO_RCVBUF,&n,4); return s; };
+        static Bytes all(8<<20); for(size_t i=0;i<all.size();i++) all[i]=(unsigned char)(i*7+(i>>9)); int far;
+        { const int s=pair_(far); DWORD t=GetTickCount(); assert(!sock::putAll(s,all.data(),(unsigned)all.size()) && sock::slow); t=GetTickCount()-t; printf("given up after %u ms\n",t); assert(t>=1900 && t<6000 && !(fcntl(s,F_GETFL)&O_NONBLOCK)); close(s); close(far); }
+        { const int s=pair_(far); static Bytes got; std::thread r([&]{ static char b[65536]; usleep(50000); for(ssize_t n;(n=recv(far,b,sizeof b,0))>0;) got.insert(got.end(),b,b+n); }); assert(sock::putAll(s,all.data(),(unsigned)all.size()) && !sock::slow); close(s); r.join(); assert(got==all); close(far); assert(!sock::putAll(-1,"x",1) && !sock::slow); }
+        // The same on the line for events, with a finger that drags: Stop and a new phone are not held up
+        shared::open(); for(auto &s:session::door) s=sock::None; session::begin(status); int far2; session::events.line=pair_(far); session::lines[0].line=pair_(far2); session::owner=&session::lines[0]; session::heard=GetTickCount(); status.now=1;
+        static const unsigned char report[6]={1}; int sent=0; while(session::hid(session::MainId,report,6)) assert(++sent<100000); assert(session::events.stuck); const DWORD t=GetTickCount(); for(int i=0;i<50;i++) assert(!session::hid(session::MainId,report,6)); assert(GetTickCount()-t<1000); session::heard=GetTickCount(); session::step(0); assert(!session::owner && session::events.line==sock::None && !status.now && said.find("does not read any more")!=said.npos); puts("OK"); fflush(stdout); _Exit(0);
+    }
     refuse=c>1 && !strcmp(v[1],"no"); silent=c>1 && !strcmp(v[1],"silent"); lost=c>1 && !strcmp(v[1],"lost");
     if(c>1 && !strcmp(v[1],"air")) {
         // The other program reads where we listen; the phone comes to that door, over IPv4. But only once the radio
@@ -131,7 +163,7 @@ int main(int c,char **v) {
             int s=socket(AF_INET,SOCK_STREAM,0); sockaddr_in i={}; i.sin_family=AF_INET; i.sin_port=htons(a.port); i.sin_addr.s_addr=htonl(INADDR_LOOPBACK); assert(!connect(s,(sockaddr*)&i,16)); std::string r="POST /auth-setup RTSP/1.0\r\nCSeq: 1\r\nContent-Length: 33\r\n\r\n"; r.append((char*)keys,33); send(s,r.data(),r.size(),0); char b[4000]; usleep(300000); proof=(size_t)recv(s,b,4000,0); close(s); Sleep(1000); shared::area->stop=1; });
         assert(!ihu_main()); p.join(); puts(said.c_str()); const check::Status s=shared::area->status;
         std::vector<std::string> want; auto let=[&](const char *w,int first,int n) { for(int i=0;i<n;i++) want.push_back(w+std::to_string(first+i)); };
-        let("let in4 6 own ",first0,4); let("let in4 17 own ",first0+4,8); let("let out4 17 own ",first0+4,8); let("let out4 6 own ",52280,16); want.insert(want.end(),{"let in4 17 own 52296","let out4 17 own 52296","let out4 1 own 8"}); want.insert(want.end(),{"stop in6 6 own 7000","stop in4 6 own 7000"}); assert(rules==want);
+        let("let in4 6 own ",first0,5); let("let in4 17 own ",first0+5,8); let("let out4 17 own ",first0+5,8); let("let out4 6 own ",52280,16); want.insert(want.end(),{"let in4 17 own 52296","let out4 17 own 52296","let out4 1 own 8"}); want.insert(want.end(),{"stop in6 6 own 7000","stop in4 6 own 7000"}); assert(rules==want);
         assert(s.step==check::StepDone && !s.problem && s.wall==1 && s.joined==1 && s.asked==200 && s.chip==1 && proof>1068 && !refs && !wallOpen && asks>20 && said.find("the phone is .1, port")!=said.npos); puts("OK"); return 0;
     }
     signal(SIGPIPE,SIG_IGN); certificate=Bytes(908,0x30); phoneDoor=socket(AF_INET6,SOCK_STREAM,0); sockaddr_in6 a={}; a.sin6_family=AF_INET6; a.sin6_addr=in6addr_loopback; assert(!bind(phoneDoor,(sockaddr*)&a,28) && !listen(phoneDoor,3)); socklen_t k=28; getsockname(phoneDoor,(sockaddr*)&a,&k); phonePort=ntohs(a.sin6_port);
@@ -143,7 +175,7 @@ int main(int c,char **v) {
     assert(disk[Data+L"odbiornik-1.txt"].size()==5 && disk[Data+L"odbiornik-2.txt"].size()==6 && !disk.count(L"\\none") && disk.count(Data+L"odbiornik-3.txt")==0);
     if(silent) { const std::string other=std::to_string(0xaabb0c0d0e0full); size_t a=0; while(a<numbers.size() && numbers[a]!=other) a++; size_t b=a; while(b<numbers.size() && numbers[b]!="announce deviceid=AA:BB:0C:0D:0E:0F") b++; assert(a>4 && b>a+1 && b+3<numbers.size() && numbers.back()==other && !s.joined && s.asked==200 && !refs && open_.empty()); pairing::Me kept; memcpy(&kept,disk[Data+L"identity.bin"].data(),sizeof kept); assert(memcmp(kept.mac,finder::factory,6)); puts("OK"); fflush(stdout); _Exit(0); }
     const std::string far=std::to_string(phonePort); std::vector<std::string> want; auto let=[&](const char *w,int first,int n) { for(int i=0;i<n;i++) want.push_back(w+std::to_string(first+i)); };
-    if(!refuse) { let("let in6 6 own ",first0,4); let("let in6 17 own ",first0+4,8); let("let out6 17 own ",first0+4,8); let("let out6 6 own ",52280,16); want.insert(want.end(),{"stop in6 6 own 7000","stop in4 6 own 7000","stop out6 6 far "+far}); if(lost) { let("let out4 6 own ",52280,16); want.push_back("stop out4 6 far "+far); } }
+    if(!refuse) { let("let in6 6 own ",first0,5); let("let in6 17 own ",first0+5,8); let("let out6 17 own ",first0+5,8); let("let out6 6 own ",52280,16); want.insert(want.end(),{"stop in6 6 own 7000","stop in4 6 own 7000","stop out6 6 far "+far}); if(lost) { let("let out4 6 own ",52280,16); want.push_back("stop out4 6 far "+far); } }
     // Our receiver is not seen on the phone's card: announced again, once for that card. No answer about the address, then an IPv4 one only.
     if(lost) assert(announces>=3 && addresses==2 && said.find("announced again (2), there only")!=said.npos && said.find("no address yet, asked again (1), our receiver on this card: 0")!=said.npos && said.find("the phone tells an IPv4 address only")!=said.npos && said.find("connect: 200, over IPv4")!=said.npos && said.find("127.0")==said.npos);
     else if(!refuse) assert(announces==1 && addresses==1 && said.find("announced again")==said.npos);

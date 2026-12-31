@@ -47,7 +47,12 @@ unsigned sign(const u8 d[20],u8 *to,unsigned room) {
     const std::string s=slurp(dir+"/sig"); if(s.size()>room) return 0; memcpy(to,s.data(),s.size()); return (unsigned)s.size();
 }
 }
+// The settings of the driver display as the app keeps them, for one of the runs: right, no arrival time, 800 x 600, two steps further away
+int wsprintfW(wchar_t *o,const wchar_t*,...) { *o=0; return 0; }
+HANDLE CreateFileW(const wchar_t*,DWORD access,DWORD,void*,DWORD,DWORD,HANDLE) { return access==GENERIC_READ ? (HANDLE)8 : INVALID_HANDLE_VALUE; } BOOL CloseHandle(HANDLE) { return 1; } BOOL FlushFileBuffers(HANDLE) { return 1; }
+BOOL ReadFile(HANDLE,void *p,DWORD n,DWORD *got,void*) { *got=n; memcpy(p,"ACACD",n); return 1; } BOOL WriteFile(HANDLE,const void*,DWORD,DWORD*,void*) { return 0; }
 int main(int,char **a) {
+    if(getenv("CHOSEN")) cluster::home=L"";
     static check::Status s; signal(SIGPIPE,SIG_IGN);
     dir=a[1];
     sock::four=getenv("FOUR")!=0;

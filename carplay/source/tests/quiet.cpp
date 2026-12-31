@@ -20,6 +20,7 @@ int main() {
     wanted=0; step(); assert(!s && !on); step(); assert(puts_==3); wanted=1; step(); assert(s==1 && again==0);
     // It ends and comes back; a value that is not known; a crash; a refusal
     there=false; s=0; step(); assert(!on && !program); clock_+=3000; step(); assert(!on); there=true; step(); assert(!on); clock_+=3000; step(); assert(s==1);
+    { unsigned code=0xe06d7363; void *p[2]={&code,0}; onCrash(p); assert(s==1 && !over); }
     onCrash(0); assert(!s && over); over=0; on=0; s=7; step(); assert(never && s==7 && !on); never=false; s=0; may=false; step(); assert(never && !s && !on); may=true; never=false; drop(); lookAt=0;
     // Which source plays: read from the same program, nothing is written
     { auto set=[&](size_t a,unsigned v) { memcpy(&mem[a],&v,4); }; assert(program || find()); const int w=puts_; set(0xd03a4,0); listen(); assert(!source); set(0xd03a4,0xe0000); set(0xe0044,1); set(0xe004c,0x5d); listen(); assert(source==0x1015d); set(0xe0044,2); set(0xe004c,3); listen(); listen(); assert(source==0x10203 && puts_==w && said.find("source: 3, whose 2")!=said.npos); there=false; listen(); assert(source==0x10203); there=true; }

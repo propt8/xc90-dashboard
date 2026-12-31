@@ -13,23 +13,26 @@ w=glfw.create_window(748,808,'XC90 viewport',None,None)
 assert w
 glfw.make_context_current(w)
 g=C.CDLL("libGLESv2.so.2")
-prog=g.glCreateProgram()
-ok=C.c_int()
-for kind,string in [(0x8B31,pieces[0]),(0x8B30,''.join(pieces[1:]))]:
-    shader=g.glCreateShader(kind)
-    g.glShaderSource(shader,1,C.byref(C.c_char_p(string.encode())),None)
-    g.glCompileShader(shader)
-    g.glGetShaderiv(shader,0x8B81,C.byref(ok))
-    if not ok.value:
-        text=C.create_string_buffer(1024)
-        g.glGetShaderInfoLog(shader,len(text),None,text)
-        raise ValueError(text.value)
-    g.glAttachShader(prog,shader)
-g.glBindAttribLocation(prog,0,b'p')
-g.glLinkProgram(prog)
-g.glGetProgramiv(prog,0x8B82,C.byref(ok))
-assert ok.value
-g.glUseProgram(prog)
+def program(fragment):
+    prog=g.glCreateProgram()
+    ok=C.c_int()
+    for kind,string in [(0x8B31,pieces[0]),(0x8B30,fragment)]:
+        shader=g.glCreateShader(kind)
+        g.glShaderSource(shader,1,C.byref(C.c_char_p(string.encode())),None)
+        g.glCompileShader(shader)
+        g.glGetShaderiv(shader,0x8B81,C.byref(ok))
+        if not ok.value:
+            text=C.create_string_buffer(1024)
+            g.glGetShaderInfoLog(shader,len(text),None,text)
+            raise ValueError(text.value)
+        g.glAttachShader(prog,shader)
+    g.glBindAttribLocation(prog,0,b'p')
+    g.glLinkProgram(prog)
+    g.glGetProgramiv(prog,0x8B82,C.byref(ok))
+    assert ok.value
+    g.glUseProgram(prog)
+    return prog
+prog=program(''.join(pieces[1:]))
 corners=(C.c_float*8)(-1,-1,1,-1,-1,1,1,1)
 g.glEnableVertexAttribArray(0)
 g.glVertexAttribPointer(0,2,0x1406,0,0,corners)
@@ -70,4 +73,27 @@ for h,cut,rows,r in [(808,748,808,0),(397,912,484,33),(808,748,808,40)]:
 at=render(748,808,748,808,40,True)
 assert all(abs(at(x,400)-(50 if x%2 else 200))<=2 for x in range(748))
 print("PASS: GL ES 2, compact and full projections, edge coverage and single-pixel detail")
+# Exercise the exact fragment shader used with imported OMX buffers. An
+# ordinary texture stands in for the driver-specific EGLImage attachment.
+from pathlib import Path
+src=Path(sys.argv[1]).with_name('eglimage.h').read_text()
+prog=program(src.split('R"GLSL(')[1].split(')GLSL"')[0])
+pitch,rows=768,832
+g.glActiveTexture(0x84C0)
+g.glBindTexture(0x0DE1,tex[0])
+g.glUniform1i(g.glGetUniformLocation(prog,b'image'),0)
+g.glUniform2f(g.glGetUniformLocation(prog,b'crop'),*map(C.c_float,[748,808]))
+g.glUniform4f(g.glGetUniformLocation(prog,b'extent'),*map(C.c_float,[748,808,pitch/4,rows]))
+for mode in (1,2):
+    line=bytes([40,80,120,160] if mode==1 else [120,80,40,160])*187+bytes(20)
+    data=line*808+bytes(pitch*(rows-808))+bytes([128])*(pitch*rows//2)
+    g.glTexImage2D(0x0DE1,0,0x1908,pitch//4,rows*3//2,0,0x1908,0x1401,data)
+    g.glUniform1i(g.glGetUniformLocation(prog,b'mode'),mode)
+    g.glDrawArrays(5,0,4)
+    for y in (0,400,807):
+        line=(C.c_ubyte*(748*4))()
+        g.glReadPixels(0,y,748,1,0x1908,0x1401,line)
+        assert not g.glGetError()
+        assert all(abs(line[x*4]-40*(1+x%4))<=2 for x in range(748)), (mode,y,list(line[:16]))
+print('PASS: packed RGBA and BGRA, padded NV12, first and last rows')
 glfw.terminate()

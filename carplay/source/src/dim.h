@@ -6,25 +6,58 @@
 #include "xc90/map_watch.h"
 namespace dim {
 using U=unsigned;
-using hw::motion;
 enum : U { W=640, H=480 };
 struct Surface { int w,h,zero; U shown,back,more[11]; };
 struct Window { int w,h; U first,second; int spare[8]; };       // EGL keeps its address
 static Window window;
 static volatile U finished,drawn,code;
 
-// Both rendering paths take only the latest frame selected on the centre display.
+// The default crop and the optional phone stream never write the same buffer.
 enum : U { Top=34, Lines=380 };
-static hw::Counter connected;
+static hw::Counter connected,native;
+static U decoding; // generation held by the decoder thread
+alignas(8) static hw::Byte pixels[800*600*3/2];
+static U widthNow=W,heightNow=H,nativeTicket;
+// One replaceable frame. 0 empty, 1 writing, 2 reading, 3 ready.
+static struct {
+    U state,w,h,stamp,ticket;
+    hw::Byte data[sizeof pixels];
+} latest;
+static void publish(const hw::Byte *p,U w,U h) {
+    const U ticket=decoding;
+    if(!ticket || native.get()!=ticket || (w!=640 && w!=720 && w!=800) || h!=w*3/4) return;
+    U old=__atomic_load_n(&latest.state,__ATOMIC_ACQUIRE);
+    if((old!=0 && old!=3) || !__atomic_compare_exchange_n(&latest.state,&old,1u,false,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE)) return;
+    latest.ticket=ticket; latest.stamp=GetTickCount(); latest.w=w; latest.h=h;
+    memcpy(latest.data,p,w*h*3/2);
+    __atomic_store_n(&latest.state,3u,__ATOMIC_RELEASE);
+}
+static bool requested() { return connected.get() && (native.get() || shared::area->preview.enabled()); }
 static volatile U received;
 static U selected,stamp,lastAt;
 static xc90::MapWatch watch;
 static bool nextFrame() {
+    if(const U live=native.get()) {
+        U old=3;
+        if(!__atomic_compare_exchange_n(&latest.state,&old,2u,false,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE)) return false;
+        const bool ok=latest.ticket==live && GetTickCount()-latest.stamp<xc90::Preview::MaxAge;
+        if(ok) {
+            if(nativeTicket!=live) watch.seen=false;
+            selected=0; nativeTicket=live; stamp=latest.stamp;
+            widthNow=latest.w; heightNow=latest.h;
+            memcpy(pixels,latest.data,widthNow*heightNow*3/2);
+            lastAt=watch.frame(pixels,widthNow,heightNow,stamp);
+            ++received;
+        }
+        __atomic_store_n(&latest.state,0u,__ATOMIC_RELEASE);
+        return ok;
+    }
     auto &m=shared::area->preview;
     if(!m.take(2,3)) return false;
     bool ok=connected.get() && m.valid(GetTickCount());
     if(ok) {
-        if(!m.fit(motion.pixels)) {
+        nativeTicket=0; widthNow=W; heightNow=H;
+        if(!m.fit(pixels)) {
             // The navigation banner vanished. Release the old turn now.
             selected=0;
             m.done();
@@ -33,7 +66,7 @@ static bool nextFrame() {
         if(selected!=m.ticket) watch.seen=false;
         selected=m.ticket;
         stamp=m.stamp;
-        lastAt=watch.frame(motion.pixels,W,H,stamp);
+        lastAt=watch.frame(pixels,W,H,stamp);
         ++received;
     }
     m.done();
@@ -41,6 +74,7 @@ static bool nextFrame() {
 }
 static bool current() {
     const U now=GetTickCount();
+    if(nativeTicket) return connected.get() && native.get()==nativeTicket && now-stamp<xc90::Preview::MaxAge && xc90::MapWatch::live(now,lastAt);
     return connected.get() && (selected&1u) && selected==shared::area->preview.generation()
         && now-stamp<xc90::Preview::MaxAge && xc90::MapWatch::live(now,lastAt);
 }
@@ -143,7 +177,7 @@ static U draw() {
             while(!code && !finished) {
                 const bool fresh=nextFrame();
                 if(!current()) {
-                    if(!on) { Sleep(connected.get() && shared::area->preview.enabled()?3:40); continue; }
+                    if(!on) { Sleep(requested()?3:40); continue; }
                     on=false;
                     Disable(0xC11);
                     for(U k=0;k<3 && !code;k++) { Clear(0x4000); if(!SwapBuffers(display,surface)) code=9; }
@@ -157,12 +191,12 @@ static U draw() {
                 if(on && at.shown==last) ++same;
                 last=at.shown;
                 if(fresh) {
-                    const U vw=W,vh=H;
+                    const U vw=widthNow,vh=heightNow;
                     for(U i=0;i<2;i++) {
                         const U format=i?0x190A:0x1909;
                         ActiveTexture(0x84C0+i);
                         if(width!=vw || height!=vh) TexImage2D(0xDE1,0,format,vw>>i,vh>>i,0,format,0x1401,0);
-                        TexSubImage2D(0xDE1,0,0,0,vw>>i,vh>>i,format,0x1401,motion.pixels+i*vw*vh);
+                        TexSubImage2D(0xDE1,0,0,0,vw>>i,vh>>i,format,0x1401,pixels+i*vw*vh);
                     }
                     width=vw; height=vh;
                 }
@@ -216,7 +250,7 @@ static bool drawOwn() {
         const bool fresh=nextFrame();
         if(!current()) {
             if(plane::open_) { ihu_log(L"[dim] map expired, display given back"); good=plane::close(); }
-            Sleep(connected.get() && shared::area->preview.enabled()?4:40);
+            Sleep(requested()?4:40);
             continue;
         }
         if(!fresh) {
@@ -224,7 +258,7 @@ static bool drawOwn() {
             Sleep(4);
             continue;
         }
-        good=plane::draw(motion.pixels,W,H,Top,Lines);
+        good=plane::draw(pixels,widthNow,heightNow,Top,Lines);
         if(good) { ++drawn; own=1; }
     }
     own=good;
@@ -233,7 +267,7 @@ static bool drawOwn() {
 }
 static DWORD run(void*) {
     // Do not initialise a second graphics context for a strip-only session.
-    while(!finished && (!connected.get() || !shared::area->preview.enabled())) Sleep(40);
+    while(!finished && !requested()) Sleep(40);
     if(finished) { finished=2; return 0; }
     ihu_log(L"[dim] starts");
     auto set=(BOOL(*)(HANDLE,int))GetProcAddressW(LoadLibraryW(L"coredll.dll"),L"CeSetThreadPriority");

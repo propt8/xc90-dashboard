@@ -17,17 +17,18 @@ struct Preview {
     bool take(unsigned from,unsigned to) {
         return __atomic_compare_exchange_n(&state,&from,to,false,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE);
     }
-    void publish(const unsigned char *p,unsigned w,unsigned h,unsigned now) {
+    void publish(const unsigned char *p,unsigned w,unsigned h,unsigned now,const unsigned char *uv=nullptr,unsigned stride=0) {
         const unsigned e=generation();
         if(!(e&1u) || (w!=Width && w!=912) || h!=808 || (!take(0,1) && !take(2,1))) return;
         // Transfer luma and chroma without scaling or copying the dock.
-        if(w==Width) {
+        if(!uv) { stride=w; uv=p+w*h; }
+        if(stride==Width) {
             memcpy(pixels,p,Width*Height);
-            memcpy(pixels+Width*Height,p+w*h,Width*Height/2);
+            memcpy(pixels+Width*Height,uv,Width*Height/2);
         } else {
             // Live tile capable phones may still encode a padded canvas in full view.
-            for(unsigned y=0;y<Height;++y) memcpy(pixels+y*Width,p+y*w,Width);
-            for(unsigned y=0;y<Height/2;++y) memcpy(pixels+(Height+y)*Width,p+(h+y)*w,Width);
+            for(unsigned y=0;y<Height;++y) memcpy(pixels+y*Width,p+y*stride,Width);
+            for(unsigned y=0;y<Height/2;++y) memcpy(pixels+(Height+y)*Width,uv+y*stride,Width);
         }
         stamp=now; ticket=e;
         __atomic_store_n(&state,2u,__ATOMIC_RELEASE);

@@ -27,6 +27,7 @@ static wchar_t g_dir[260], g_base[260];                  /* "\HDD3\Qt\0x000000E7
 #include "wipe.h"
 #include "boot.h"
 #include "xc90/hud_auto.h"
+#include "cluster.h"
 #define ihu_log(text,...) ihu_log(L"%u " text,GetTickCount(),##__VA_ARGS__)
 #include "voice.h"
 #include "libraries.h"
@@ -87,7 +88,7 @@ alignas(8) static unsigned char work[projection::LiveInput::Room+projection::Que
 static projection::LiveInput input(work);
 static bool resumed=true;
 static bool never() { return false; }
-static bool mainPaused() { if(watching.get()) return false; resumed=true; return true; }
+static bool mainPaused() { if(hw::motion.takes.get()) return false; resumed=true; return true; }
 static void mainWant() { shared::area->wantMain=1; }
 static const hw::Byte *mainPeek(hw::U &n,hw::U &w,hw::U &h,bool) {
   if(resumed) { resumed=false; input.attach(shared::area); mainWant(); }
@@ -99,11 +100,23 @@ static const hw::Byte *mainPeek(hw::U &n,hw::U &w,hw::U &h,bool) {
 static void mainPop() { input.prepared=false; }
 static void startDecoder() {
   hw::ended.put(0); hw::broken.put(0); resumed=true;
-  hw::source={never,mainPaused,mainPeek,mainPop,mainWant};
+  hw::source={never,mainPaused,mainPeek,mainPop,mainWant,hw::native::clear};
   HANDLE h=CreateThread(0,0,hw::run,0,0,0);
   if(h) CloseHandle(h); else { ihu_log(L"[host] no thread for the decoder, error %u",GetLastError()); hw::ended.put(0x10000|116); }
 }
 
+// The report goes to the stick on a thread of its own: a slow stick would hold up the window, which also has to answer the radio
+namespace saver {
+enum { Idle=0, Working=1, Done=2 };
+static volatile int state; static unsigned result;
+static DWORD __stdcall run(void*) { result=stick::run(g_base); __atomic_store_n(&state,(int)Done,__ATOMIC_RELEASE); return 0; }
+static bool start() {
+  state=Working;
+  HANDLE h=CreateThread(0,0,run,0,0,0);
+  if(h) CloseHandle(h); else { ihu_log(L"[host] no thread for the stick, error %u",GetLastError()); state=Idle; }
+  return h!=0;
+}
+}
 /* ---- the object that gets Qt's signals ---- */
 
 // Qt 5.1 metadata: last two slots take an int and no arguments respectively.
@@ -167,7 +180,7 @@ public:
       {"ms",seen.ms},{"step",seen.step},{"problem",seen.problem},{"wall",seen.wall},{"shownToPhone",seen.shown},{"phone",seen.phone},{"asked",seen.asked},
       {"joined",seen.joined},{"paired",seen.paired},{"verified",seen.verified},{"chip",seen.chip},{"session",seen.session},{"offers",seen.offers},{"live",seen.live},
       {"mainPictures",seen.main},{"mainWidth",seen.mainWidth},{"mainHeight",seen.mainHeight},{"mapPictures",seen.map},{"mapWidth",seen.mapWidth},{"mapHeight",seen.mapHeight},
-      {"exported",seen.exported},{"now",seen.now},{"mapDecoder",seen.decoder},{"mapDrawn",seen.drawn},{"mapDisplay",seen.display},{"soundKind",seen.soundKind},{"sounded",seen.sounded},{"saving",seen.saving}};
+      {"exported",seen.exported},{"now",seen.now},{"mapDecoder",seen.decoder},{"mapDrawn",seen.drawn},{"mapDisplay",seen.display},{"soundKind",seen.soundKind},{"sounded",seen.sounded}};
     for(auto &v:all) set(v.name,(int)v.value);
   }
   void readStatus() {
@@ -180,7 +193,14 @@ public:
       seen=s; changedAt=now; publish();
       if(s.step==check::StepDone) state(2); else if(running!=1 && !first) state(1);
     }
-    if(running==1 && now-changedAt>15000) state(3);
+    if(running==1 && now-changedAt>15000) {
+      state(3);
+      // It cannot end its sound and the microphone any more, nor put back what it has changed on the driver display (mend() in receiver.cpp)
+      shared::hush();
+      static wchar_t path[320],word[]=L"by-app mend";
+      wsprintfW(path,L"%sXC90CarPlayReceiver.exe",g_dir);
+      if(!ihu_spawn(path,word)) ihu_log(L"[host] nothing can be put back, error %u",GetLastError());
+    }
   }
   // The Bluetooth test: 0 none, 1 it works, 2 it is over, 3 gone without a word
   int blue=0; DWORD blueAt=0; unsigned blueBeat=0;
@@ -340,23 +360,32 @@ public:
   void watch() {
     const unsigned confirmed=currentArea();
     const bool tile=last.state==TILE && confirmed==shared::Tile;
-    const bool fits=tile || (last.state==FULL && confirmed!=shared::Tile);
-    const bool on=shared::area && running==1 && shown && fits && shared::area->status.now && !hw::ended.get() && !hw::broken.get();
+    const bool live=shared::area && running==1 && shown && shared::area->status.now && !hw::ended.get() && !hw::broken.get();
+    const auto video=shared::mainVideo(!live ? shared::Hidden : last.state==TILE ? shared::Tile : shared::Whole,confirmed);
     // How much of the picture is shown, and what a touch at the right edge stands for. A phone without areas uses all of it
     const int across=tile || (shared::area && shared::area->status.mainWidth==shared::Canvas && shared::area->across==shared::Canvas) ? shared::Canvas : shared::MainWidth;
     if(across!=touchWide) { touchWide=across; hw::across.put(across); set("touchWide",across); }
-    if(shown && (on && tile)!=(hw::tile.get()!=0)) position(on && tile);
-    if(on!=(watching.get()!=0)) { watching.put(on); hw::motion.takes.put(on); set("playing",on); if(!on) view->as<QQuickWindow>()->update(); ihu_log(on ? L"[host] CarPlay on the screen" : L"[host] CarPlay off the screen, %u pictures drawn",hw::motion.drawn.get()); }
+    if(shown && (video.show && tile)!=(hw::tile.get()!=0)) position(video.show && tile);
+    hw::motion.takes.put(video.decode);
+    if(video.show!=(watching.get()!=0)) {
+      watching.put(video.show);
+      set("playing",video.show);
+      view->as<QQuickWindow>()->update();
+      ihu_log(video.show ? L"[host] CarPlay on the screen" : L"[host] CarPlay off the screen, %u pictures drawn",hw::motion.drawn.get());
+    } else if(video.decode && hw::motion.ready.get()==hw::Motion::Fresh) view->as<QQuickWindow>()->update();
     pollTrial();
     trackJourney();
-    tripTick(on && !tile);
-    if(on && hw::motion.ready.get()) view->as<QQuickWindow>()->update();
-    const bool mirror=on && shared::area->preview.enabled();
+    tripTick(video.show && !tile);
+    const bool mirror=video.show && shared::area->preview.enabled();
     if(mirror!=mirrorShown) { mirrorShown=mirror; set("mirroring",mirror); }
+    const int native=shared::area ? (int)__atomic_load_n(&shared::area->nativeMap,__ATOMIC_ACQUIRE) : 0;
+    if(native!=nativeShown) { nativeShown=native; set("nativeMap",native); }
     const int bad=(int)(hw::broken.get() ? hw::broken.get() : hw::ended.get()&0xffff);
     if(bad!=mainError) { mainError=bad; set("mainError",bad); }
+    const int mute=shared::area ? (int)shared::area->soundError : 0;
+    if(mute!=soundError) { soundError=mute; set("soundError",mute); }
   }
-  int mainError=0,touchWide=0;
+  int mainError=0,touchWide=0,soundError=0,nativeShown=0;
   // CarPlay shall be seen: it was chosen on the driver display (reopen.h), or a phone has come
   unsigned fullSeen=0; DWORD fullAgain=0; bool phone=false;
   // "Start with the car". The radio opens an app that was in the fourth tile by itself, and it listens then, too. A receiver
@@ -387,6 +416,7 @@ public:
     }
     if(fullAgain && (int)(now-fullAgain)>=0) { fullAgain=0; if(last.state!=FULL && last.state!=TILE) askFull(); }
   }
+  void showMap() { static const char *const names[]={"mapView","mapSide","mapEta","mapSize","mapZoom"}; for(unsigned i=0;i<cluster::Count;i++) set(names[i],(int)cluster::now[i]); }
   void showLibraries() { set("libraryDone",(int)libraries::done); set("libraryCount",(int)libraries::count); set("libraryKept",(int)libraries::kept); set("libraryCopying",(int)libraries::copying); set("libraries",(int)libraries::state); }
   void onProbe(int what) {
     if(what==30) {
@@ -452,7 +482,7 @@ public:
       if(what>=11 && what<=19) view->as<QQuickWindow>()->update();
       return;
     }
-    if(libraries::state==libraries::Working) return;
+    if(libraries::state==libraries::Working || saver::state) return;
     if(what==6) { if(running!=1 && blue!=1) { libraries::start(g_base); showLibraries(); } return; }
     if(what==7 || what==8) {
       const bool done=boot::set(g_base,g_dir,what==7),now=boot::wanted(g_base);
@@ -468,6 +498,13 @@ public:
       set("resizeEnabled",boot::there(file));
       return;
     }
+    if(what>=0x100 && what<0x200) {
+      // What the driver display shows (cluster.h): 256, 16 for each setting, and what was chosen
+      const unsigned k=(what-0x100)>>4,v=what&15;
+      ihu_log(L"[host] driver display, setting %u: %u, %s",k,v,cluster::set(k,v) ? L"kept" : L"NOT kept");
+      showMap();
+      return;
+    }
     if(what==9 || what==10) {
       // The way music is played (voice.h), kept for the next start
       const wchar_t *file=boot::in(g_base,L"music-old");
@@ -477,7 +514,7 @@ public:
       set("oldMusic",voice::old);
       return;
     }
-    if(what==2) { set("exported",(int)stick::run(g_base)); return; }
+    if(what==2) { set("exported",saver::start() ? 4 : 3); return; }     // 4: it goes on
     if(what==3) { if(shared::area) shared::area->stop=1; return; }
     if(what==5) {
       if(!shared::area) return;
@@ -525,6 +562,8 @@ public:
     set("autoHud",autoHud.enabled);
     set("resizeEnabled",boot::there(boot::in(g_base,L"tile-video")));
     voice::old=boot::there(boot::in(g_base,L"music-old")); set("oldMusic",voice::old);
+    cluster::home=g_base; cluster::read(); showMap();
+    hw::native::begin(g_base);
     if(shared::open()) { startDecoder(); voice::begin(); }
     readStatus();
     if(shared::area) fullSeen=shared::area->wantFull;
@@ -540,6 +579,7 @@ protected:
     if(shared::area) { shared::area->window=GetTickCount()|1; shared::area->seen=shown; }
     readStatus(); readBlue(); automatic();
     if(libraries::state==libraries::Working) { libraries::look(); showLibraries(); }
+    if(__atomic_load_n(&saver::state,__ATOMIC_ACQUIRE)==saver::Done) { saver::state=saver::Idle; set("exported",(int)saver::result); }
     watch();
     // Without a live tile the app automatically asks for the whole screen (full.h).
     // Not after Home, or nobody could leave it.
@@ -601,6 +641,7 @@ private:
         const int strip = l.state==FULL && place.h>48 ? 48 : 0;
         set("stripHeight",strip);
         position(l.state==TILE && currentArea()==shared::Tile);
+        if(shown) watch();   // gate touch and drawing before the next timer tick
       }
     }
     if(shared::area && !whole.moving)
@@ -634,7 +675,7 @@ static void tile_metacall(QObject *o, QMetaObject::Call c, int id, void **a)
     case 2: t->onFrame(); break;
     case 3: t->onFull(); break;
     case 4: t->onProbe(*(int*)a[1]); break;
-    case 5: if(const unsigned e=hw::paint()) if(!hw::broken.get()) { hw::broken.put(e); ihu_log(L"[host] the picture cannot be drawn: %u",e); } break;
+    case 5: if(const unsigned e=hw::paint(watching.get()!=0)) if(!hw::broken.get()) { hw::broken.put(e); ihu_log(L"[host] the picture cannot be drawn: %u",e); } break;
   }
 }
 

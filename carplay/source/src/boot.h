@@ -8,10 +8,12 @@
 //   - The first thing the service does is to put the line to sleep again. It comes back once the app's window was seen to open
 //     while the service runs (autostart-ok). So a service that keeps the app from opening does it for one start at most.
 //   - After two starts that ended badly, or in which the window was not seen, the switch goes off (autostart-try counts them).
-//   - Once it has worked, the line stays; if the window later does not come although it was asked for, it sleeps again.
+//   - Once it has worked, the line stays; if the window later does not come although it was asked for, it sleeps again. Then five
+//     starts have to end badly: one that the driver ends within half a minute looks the same.
+//   - An update has to show it anew: what worked with the last version says nothing about this one.
 //   - A file XC90CarPlay-off on a USB stick turns it off, without the app.
 namespace boot {
-enum : unsigned { Most=2, Good=30000, Fresh=1500, Gap=2500 };       // starts; ms: after which a start counts as good; how old a sign of the window may be; how long there was none before one counts as opened
+enum : unsigned { Most=2, MostProven=5, Good=30000, Fresh=1500, Gap=2500 };       // starts, and once it has worked; ms: after which a start counts as good; how old a sign of the window may be; how long there was none before one counts as opened
 // Two threads of the service ask: each call has a place of its own
 static const wchar_t *in(const wchar_t *base,const wchar_t *name) { static wchar_t file[8][340]; static unsigned next; wchar_t *f=file[__atomic_fetch_add(&next,1u,__ATOMIC_RELAXED)%8]; wsprintfW(f,L"%sdata\\%s",base,name); return f; }
 static bool there(const wchar_t *path,unsigned *size=0) {
@@ -25,7 +27,7 @@ static bool put(const wchar_t *path,unsigned size) {
     HANDLE h=CreateFileW(path,GENERIC_WRITE,0,0,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,0);
     if(h==INVALID_HANDLE_VALUE) return false;
     DWORD n=0;
-    const bool ok=WriteFile(h,"1111",size,&n,0) && n==size && FlushFileBuffers(h);
+    const bool ok=WriteFile(h,"11111",size,&n,0) && n==size && FlushFileBuffers(h);
     CloseHandle(h);
     return ok;
 }
@@ -43,6 +45,7 @@ static unsigned find(const unsigned char *p,unsigned n) {
     }
     return ~0u;
 }
+static bool turned;                                       // the last call found the line as it should not be
 // app: the folder of the programs
 static bool manifest(const wchar_t *app,bool on) {
     static unsigned char all[32768];
@@ -51,6 +54,7 @@ static bool manifest(const wchar_t *app,bool on) {
     wsprintfW(path,L"%sManifestFile.ini",app);
     HANDLE h=CreateFileW(path,GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE,0,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,0);
     DWORD n=0;
+    turned=false;
     const bool read=h!=INVALID_HANDLE_VALUE && ReadFile(h,all,sizeof all,&n,0);
     if(h!=INVALID_HANDLE_VALUE) CloseHandle(h);
     const unsigned at=read ? find(all,n) : ~0u;
@@ -58,6 +62,7 @@ static bool manifest(const wchar_t *app,bool on) {
     if(at==~0u || !seek) { ihu_log(L"[boot] the manifest has no line for the start with the car"); return false; }
     const unsigned char now[2]={(unsigned char)(on ? 'S' : ';'),0};
     if(all[at]==now[0]) return true;
+    turned=true;
     bool ok=false;
     for(int i=0;i<10 && !ok;i++) {                        // somebody may be reading it
         if(i) Sleep(50);
@@ -89,6 +94,7 @@ static int opened(const wchar_t *base,const wchar_t *app,bool serving) {
     if(!wanted(base)) { manifest(app,false); return 0; }
     if(!serving && !proven(base) && bad(base)>=Most) { ihu_log(L"[boot] the app did not open in %u starts with the service: it goes off",(unsigned)Most); return set(base,app,false) ? 2 : 1; }
     manifest(app,true);                                   // an update brings a new one, with the line asleep
+    if(turned && proven(base)) { ihu_log(L"[boot] an update: the start with the car has to show anew that it works"); forget(base); }
     return 1;
 }
 // ---- in the service, started by the radio. False: there is nothing to do
@@ -96,7 +102,7 @@ static bool proof,counted,open; static unsigned began,goneAt;
 static bool begin(const wchar_t *base,const wchar_t *app) {
     if(!wanted(base)) { manifest(app,false); return false; }
     const unsigned n=bad(base);
-    if(n>=Most) { ihu_log(L"[boot] the last %u starts were bad: it goes off",n); set(base,app,false); return false; }
+    if(n>=(proven(base) ? MostProven : Most)) { ihu_log(L"[boot] the last %u starts were bad: it goes off",n); set(base,app,false); return false; }
     proof=proven(base);
     if(!proof) manifest(app,false);
     if(!put(in(base,L"autostart-try"),n+1)) { ihu_log(L"[boot] nothing can be noted, so nothing is started"); manifest(app,false); return false; }

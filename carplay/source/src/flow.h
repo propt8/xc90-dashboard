@@ -54,10 +54,15 @@ public:
     }
     void pop() { __atomic_store_n(&tail,tail+8+((word(tail)+3)&~3u),__ATOMIC_RELEASE); }
     unsigned waiting() const { const unsigned h=__atomic_load_n(&head,__ATOMIC_ACQUIRE),t=__atomic_load_n(&tail,__ATOMIC_ACQUIRE); return h>=t?h-t:Size-t+h; }
-    void clear() { head=tail=dropped=0; }       // only while nobody uses it
+    // A new connection or a resumed display must not play the previous backlog.
+    // The producer marks the boundary before enabling the decoder. Only the
+    // consumer moves tail, between decoder runs.
+    void mark() { __atomic_store_n(&start,head,__ATOMIC_RELEASE); }
+    void resume() { __atomic_store_n(&tail,__atomic_load_n(&start,__ATOMIC_ACQUIRE),__ATOMIC_RELEASE); }
+    void clear() { head=tail=start=dropped=0; }       // only while nobody uses it
 private:
     alignas(8) unsigned char ring[Size];
-    unsigned head,tail;
+    unsigned head,tail,start;
     unsigned &word(unsigned at) { return *(unsigned*)(ring+at); }
 };
 }

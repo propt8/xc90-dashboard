@@ -137,12 +137,12 @@ Item {
             }
             Rectangle {
                 objectName: "mirrorButton"; x: 444; y: 354; width: 266; height: 50; radius: 14
-                color: host.mirroring ? "#087765" : "#233548"
+                color: host.nativeMap===1 || host.mirroring ? "#087765" : "#233548"
                 Text { objectName: "turnLabel"; anchors.centerIn: parent; color: "white"; font.pixelSize: 21
-                    text: host.mirroring ? "Slėpti posūkį" : "Posūkis skydelyje" }
+                    text: host.nativeMap===1 ? "Slėpti skydelyje" : host.nativeMap===2 ? "Rodyti skydelyje" : host.mirroring ? "Slėpti posūkį" : "Posūkis skydelyje" }
                 MouseArea {
                     anchors.fill: parent
-                    onClicked: { var cmd=host.mirroring ? 26 : 25; panel.select(1); host.probe(cmd) }
+                    onClicked: { var cmd=host.nativeMap===1 ? 33 : host.nativeMap===2 ? 34 : host.mirroring ? 26 : 25; panel.select(1); host.probe(cmd) }
                 }
             }
             Text {

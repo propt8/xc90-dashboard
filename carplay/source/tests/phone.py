@@ -1,6 +1,6 @@
 """A pretended iPhone for tests/host.cpp, with the 'cryptography' package and plistlib as the second opinion.
 usage: phone.py <host program> <work folder>"""
-import hashlib, os, plistlib, socket, struct, subprocess, sys, time
+import threading, hashlib, os, plistlib, socket, struct, subprocess, sys, time
 from cryptography.hazmat.primitives.asymmetric import x25519, ed25519, padding
 from cryptography.hazmat.primitives.asymmetric.utils import Prehashed
 from cryptography.hazmat.primitives import hashes, serialization
@@ -155,7 +155,12 @@ try:
             assert area['safeArea']['drawUIOutsideSafeArea'] is False      # true takes the round corners away
             for rect, y in ((area, 0), (area['safeArea'], top)):
                 assert (rect['originXPixels'], rect['originYPixels'], rect['widthPixels'], rect['heightPixels']) == (0, y, 912 if i else 748, height-y)
-    assert list(d)==[110] and (d[110]['widthPixels'], d[110]['heightPixels'])==(912 if tile else 748,808) and 'initialURL' not in d[110]
+    chosen=bool(os.getenv('CHOSEN'))
+    if chosen:
+        view='maps:/car/instrumentcluster?showCompass=no&showETA=no&showSpeedLimit=user&maneuverLayout=rightAligned'
+        assert d[111]['initialURL']==view and (d[111]['widthPixels'],d[111]['heightPixels'])==(800,600)
+        assert (d[111]['widthPhysical'],d[111]['heightPhysical'])==(138,104)
+    assert list(d)==([110,111] if chosen else [110]) and (d[110]['widthPixels'], d[110]['heightPixels'])==(912 if tile else 748,808) and 'initialURL' not in d[110]
     assert all(x['audioOutputFormats'] == 0x800 for x in info['audioFormats'] if x['type'] == 101)    # of several the phone takes the lowest
     assert info['features'] == 0x6144540380 and info['modes']['appStates'][1]['speechMode'] == -1.0 and len(info['audioFormats']) == 8 and all(x['type'] < 102 and x['audioOutputFormats'] < 0x1000 for x in info['audioFormats']) and len(info['hidDevices'][0]['hidDescriptor']) == 109
     icon = info['oemIcons'][0]; assert info['oemIconVisible'] is True and info['oemIconLabel'] == 'XC90 CarPlay' and icon['imageData'][:4] == b'\x89PNG' and struct.unpack('>II', icon['imageData'][16:24]) == (120, 120) == (icon['widthPixels'], icon['heightPixels'])
@@ -164,7 +169,7 @@ try:
     hud=KIND==socket.AF_INET6
     s = l.ask('SETUP', '/1', {'timingPort': t.getsockname()[1], 'features': ['viewAreas', 'altScreen']+(['iAPChannel'] if hud else []), 'name': 'Private Name', 'keepAliveLowPower': True}, pieces=11)
     assert ('iAPChannel' in s['enabledFeatures'])==hud
-    assert 'altScreen' not in s['enabledFeatures'] and s['keepAlivePort']
+    assert ('altScreen' in s['enabledFeatures'])==chosen and s['keepAlivePort']
     q, a = t.recvfrom(99); assert len(q) == 32 and q[1] == 210 and a[1] == s['timingPort']; now = 0xEE00000012345678
     t.sendto(bytes([128, 211, 0, 7])+bytes(4)+q[24:]+struct.pack('>QQ', now, now), a)
     time.sleep(.2); t.sendto(bytes([128, 210, 0, 7])+bytes(20)+b'ABCDEFGH', a)
@@ -176,16 +181,23 @@ try:
     big = 17293822569102704642
     m = l.ask('SETUP', '/1', {'streams': [{'type': 110, 'streamConnectionID': big}]})['streams'][0]
     l.ask('RECORD', '/1')
+    said = []
     if hud:
         from route_phone import setup_route
-        setup_route(l,e,Line,z,hkdf)
+        setup_route(l,e,Line,z,hkdf,said if chosen else None)
     e.ask('POST', '/command', {'type': 'x'})
     s1, n1 = stream(m['dataPort'], z, big, f'{canvas}x808')
-    said = []
-    while len(said) < 13: said.append(plistlib.loads(e.message()[2]))
+    # While the phone simulates HUD timeouts the receiver can retry the second screen.
+    def secondary(msg):
+        return chosen and msg.get('params',{}).get('uuid')==d[111]['uuid']
+    while sum(not secondary(x) for x in said)<13:
+        said.append(plistlib.loads(e.message()[2]))
+    if chosen:
+        requests=[x for x in said if secondary(x)]
+        assert 2<=len(requests)<=8 and all(x['params']['url']==view for x in requests if x['type']=='showUI')
     assert [x for x in said if x['type'] == 'requestUI'] == [{'type':'requestUI','params':{'url':'nowplaying:'}}], said
     assert not any(x['type'] == 'changeModes' for x in said), said
-    assert not any(x['type']=='showUI' for x in said)
+    assert any(x['type']=='showUI' for x in said)==chosen
     at = lambda b: (b[1], b[2] | b[3] << 8, b[4] | b[5] << 8)
     touches = [x['hidReport'] for x in said if x['type'] == 'hidSendReport' and x['uuid'] == '2a2a2a2a' and len(x['hidReport']) == 12]
     # The first finger alone, exactly as before: reports where the second one is not down and at the origin.
@@ -196,6 +208,20 @@ try:
     assert both and (both[0][8] | both[0][9] << 8, both[0][10] | both[0][11] << 8) == (600, 400), both
     keys = [x['hidReport'] for x in said if x['type'] == 'hidSendReport' and x['uuid'] == '2a2a2a2c']; assert keys == [b'\3', b'\0', b'\4', b'\0', b'\5', b'\0'], keys
     m = l.ask('SETUP', '/1', {'streams': [{'type': 111, 'streamConnectionID': 7}, {'type': 100, 'audioType': 'media', 'audioFormat': 0x800, 'streamConnectionID': 9}, {'type': 130}]})['streams']
+    if chosen:
+        assert [x['type'] for x in m]==[111,100]
+        s2,n2=stream(m[0]['dataPort'],z,7,'800x600',spoil=True)
+    if chosen:      # the address once more with the first picture, then two steps further away, not at once and not together
+        steps, begun, again = [], time.time(), False
+        def alive():    # a phone that says nothing for five seconds is gone
+            while len(steps) < 2: t.sendto(bytes([128, 210, 0, 7])+bytes(20)+b'ABCDEFGH', a_); time.sleep(1)
+        a_ = (HOME, s['timingPort']); threading.Thread(target=alive, daemon=True).start()
+        while len(steps) < 2:
+            x = plistlib.loads(e.message()[2])
+            if x['type'] == 'showUI': assert not steps and x['params']['url'] == view; again = True
+            if x['type'] == 'changeMapZoomLevel': assert x['params'] == {'uuid': d[111]['uuid'], 'zoomDirection': 1}, x; steps.append(time.time()-begun)
+        assert again and steps[0] > 5.5 and steps[1]-steps[0] > .5, steps
+        print('OK'); sys.exit()
     # A phone caching the previous display must not start another video stream.
     assert [x['type'] for x in m] == [100] and m[0]['streamConnectionID'] == 9
     if tile:

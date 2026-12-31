@@ -1,4 +1,5 @@
 #pragma once
+#include "fault.h"
 // The map on the driver display, in memory of its own. After plane.c of SensusAndroidAutoPlus by
 // aaayd (GPL-3.0), whose way this is, with its numbers and its precautions.
 //
@@ -55,7 +56,8 @@ static bool keep(const wchar_t *what,const void *from,U n) {
     return ok;
 }
 static void forget(const wchar_t *what) { wchar_t w[340]; name(w,what); DeleteFileW(w); }
-static void mark(bool on) { if(on==marked) return; marked=on; if(on) keep(L"plane.try","1",1); else forget(L"plane.try"); }
+// How many starts in a row have ended before the map had settled, as a digit. One may be the car that was switched off
+static void mark(bool on,Byte n='1') { if(on==marked) return; marked=on; if(on) keep(L"plane.try",&n,1); else forget(L"plane.try"); }
 
 // ---- the display's registers
 static bool get(U number,U &value) { DWORD got=0; return f.control(driver,Read,&number,4,&value,4,&got,0) && got==4; }
@@ -123,7 +125,7 @@ static void crash() {                                     // on any thread
     const bool known=get(First,a) && get(Second,b);
     if(!known || isOurs(a) || isOurs(b)) both(cars[0],cars[1]);
 }
-static LONG onCrash(void **) { crash(); return 0; }       // the search goes on
+static LONG onCrash(void **p) { if(fault::fatal(p)) crash(); return 0; }       // the search goes on
 static void repair() {
     U was[2]={},now[2]={},a=0,b=0; Byte count=0;
     if(!there(L"plane.own")) return;
@@ -183,8 +185,10 @@ static bool open() {
     U a=0,b=0;
     if(open_) return true;
     if(stop || !lookUp()) return false;
-    if(there(L"plane.try") && !marked) { ihu_log(L"[plane] the last run ended while this was starting: it is left alone until the data are cleared"); return false; }
-    mark(true);
+    Byte tries='0';
+    if(!marked) there(L"plane.try",&tries,1);
+    if(tries>='2') { ihu_log(L"[plane] the last two runs ended while this was starting: it is left alone until the data are cleared"); return false; }
+    mark(true,(Byte)(tries+1));
     if(!rightDisplay()) return refuse(L"only the 12.3-inch driver display shows a map",0,0);
     if(stop || !openDriver()) { mark(false); return false; }
     if(!carsOwn(cars[0],cars[1],false)) return refuse(L"that is not the driver display's plane as we know it",cars[0],cars[1]);
@@ -209,13 +213,33 @@ static bool open() {
 }
 
 // ---- the picture: NV12, full range, BT.601. Only `lines` of it from `top` are seen; around them it is transparent.
-static void paint(U i,const Byte *p,U top,U lines) {
+// A larger picture (cluster.h) is made smaller on the way: between two lines, then between two points. Its colours, of which there are only
+// half as many anyway, between two lines only.
+enum : U { Widest=912 };
+static void blend(Byte *to,const Byte *a,const Byte *b,U k,U n) {     // four at a time; k of 256 from b
+    using Word=U __attribute__((may_alias));
+    const U m=0xff00ff;
+    for(U i=0;i<n;i+=4) { const U x=*(const Word*)(a+i),y=*(const Word*)(b+i); *(Word*)(to+i)=((x&m)*(256-k)+(y&m)*k)>>8&m | (((x>>8&m)*(256-k)+(y>>8&m)*k)&~m); }
+}
+static void smaller(const Byte *p,U w,U h,U r,Byte *y,Byte *c) {       // line r of the display
+    static U made; static unsigned short at[W],colour[W/2]; static Byte part[W]; static Byte row[Widest] __attribute__((aligned(4)));
+    if(made!=w) { made=w; for(U x=0;x<W;x++) { const U s=(2*x+1)*w*128/W-128; at[x]=(unsigned short)(s>>8); part[x]=(Byte)s; } for(U x=0;x<W/2;x++) colour[x]=(unsigned short)((2*x+1)*w/W&~1u); }
+    U s=(2*r+1)*h*128/H-128,n=s>>8;
+    blend(row,p+n*w,p+(n+1<h ? n+1 : n)*w,s&255,w);
+    for(U x=0;x<W;x++) { const U a=row[at[x]],b=row[at[x]+1]; y[x]=(Byte)((a*(256-part[x])+b*part[x])>>8); }
+    p+=w*h; h/=2; s=(2*r+1)*h*128/H; s=s>128 ? s-128 : 0; n=s>>8;
+    blend(row,p+n*w,p+(n+1<h ? n+1 : n)*w,s&255,w);
+    for(U x=0;x<W/2;x++) { c[2*x]=row[colour[x]]; c[2*x+1]=row[colour[x]+1]; }
+}
+static void paint(U i,const Byte *p,U top,U lines,U w=W,U h=H) {
+    static Byte luma[W],chroma[W];
     static U line[W] __attribute__((aligned(64)));        // the display's memory is slow to write in small pieces
     static Byte clip[768]; static int rv[256],gv[256],gu[256],bu[256];
     if(!clip[767]) for(int k=0;k<768;k++) { clip[k]=(Byte)(k<256 ? 0 : k>511 ? 255 : k-256); if(k<256) { const int c=k-128; rv[k]=1436*c/1024; gv[k]=-731*c/1024; gu[k]=-352*c/1024; bu[k]=1815*c/1024; } }
     if(!full[i]) { memset(line,0,sizeof line); for(U r=0;r<H;r++) if(r<top || r>=top+lines) copyAligned(mem[i]+r*W*4,line,sizeof line); full[i]=true; }
     for(U r=top;r<top+lines;r++) {
         const Byte *y=p+r*W,*c=p+(H+r/2)*W;
+        if(w!=W) { smaller(p,w,h,r,luma,chroma); y=luma; c=chroma; }
         for(U x=0;x<W;x+=2,c+=2) {
             const int red=rv[c[1]]+256,green=gv[c[1]]+gu[c[0]]+256,blue=bu[c[0]]+256;
             for(U k=0;k<2;k++) { const int l=y[x+k]; line[x+k]=0xff000000u|(U)clip[l+red]<<16|(U)clip[l+green]<<8|clip[l+blue]; }
@@ -251,7 +275,7 @@ static bool show(U i) {
 }
 // False: it does not work; close() is next
 static bool draw(const Byte *picture,U w,U h,U top,U lines) {
-    if(stop || w!=W || h!=H) return giveUp(L"not a picture for this display",w,h);
+    if(stop || w<W || w>Widest || (w&3) || (h&1) || h*W!=w*H) return giveUp(L"not a picture for this display",w,h);
     if(!open()) return false;
     const U t=GetTickCount();
     if(t-lastAt<Rest) Sleep(Rest-(t-lastAt));             // the other buffer may be on the display still
@@ -259,7 +283,7 @@ static bool draw(const Byte *picture,U w,U h,U top,U lines) {
     const U began=GetTickCount();
     if(frames && t-cameAt>gap) gap=t-cameAt;
     cameAt=t;
-    paint(next,picture,top,lines);
+    paint(next,picture,top,lines,w,h);
     const U took=GetTickCount()-began; total+=took; if(took>most) most=took;
     if(!show(next)) return false;
     lastAt=GetTickCount(); next^=1;

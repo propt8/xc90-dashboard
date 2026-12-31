@@ -53,10 +53,11 @@ static void say(unsigned kind,bool on) {
     // A notice says how fast and how far the rest is turned down, and at its end how fast it comes back
     const int e=kind==Notice && statusTo ? statusTo((int)CarPlay,on,0,(unsigned short)kind,(unsigned short)within,(short)(on ? level : 0)) : status((int)CarPlay,on,0,(unsigned short)kind);
     ihu_log(L"[lent] %s, kind %x: %d (0 is good), %u ms",on ? L"asked for the car's sound" : L"given back",kind,e,GetTickCount()-t);
-    if(on) { have=e ? 0 : kind; result=e; __atomic_store_n(&done,1u,__ATOMIC_RELEASE); } else have=0;
+    if(on) { shared::area->borrowed=have=e ? 0 : kind; result=e; __atomic_store_n(&done,1u,__ATOMIC_RELEASE); } else shared::area->borrowed=have=0;
 }
 // On a thread of its own: nobody knows how long the radio takes.
 static DWORD work(void*) {
+    if(const unsigned left=shared::area->borrowed) say(left,false);        // the radio has ended this program before it could
     for(;;) {
         const unsigned w=__atomic_load_n(&want,__ATOMIC_ACQUIRE);
         if(have && have!=w) say(have,false);

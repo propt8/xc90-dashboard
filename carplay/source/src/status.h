@@ -21,7 +21,6 @@ struct Status {
         now,                // a session is on
         decoded,decoder,    // pictures of the map; 0x10000 | code: its decoder is given up
         soundKind,sounded,  // what the phone plays (shared.h), packets of it
-        saving,             // files are being copied to the stick
         drawn,display;      // pictures on the driver display; its error
 };
 }

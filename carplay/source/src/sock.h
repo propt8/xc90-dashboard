@@ -37,6 +37,9 @@ static int put(S s,const void *p,unsigned n) { return (int)::send((int)s,p,n,0);
 static int receiveFrom(S s,void *to,unsigned n,Address &a) { socklen_t k=28; return (int)::recvfrom((int)s,to,n,0,(sockaddr*)a.b,&k); }
 static int sendTo(S s,const void *p,unsigned n,const Address &a) { return (int)::sendto((int)s,p,n,0,(const sockaddr*)a.b,size()); }
 static void room(S s) { int n=65536; ::setsockopt((int)s,SOL_SOCKET,SO_RCVBUF,&n,4); }
+static void block(S s,bool on) { const int f=::fcntl((int)s,F_GETFL); ::fcntl((int)s,F_SETFL,on ? f&~O_NONBLOCK : f|O_NONBLOCK); }
+static bool full() { return errno==EAGAIN || errno==EWOULDBLOCK; }
+static bool takes(S s,unsigned ms) { fd_set set; FD_ZERO(&set); FD_SET((int)s,&set); timeval t={(time_t)(ms/1000),(suseconds_t)(ms%1000*1000)}; return ::select((int)s+1,0,&set,0,&t)>0; }
 static void direct(S s) { int one=1; ::setsockopt((int)s,IPPROTO_TCP,TCP_NODELAY,&one,4); }
 // ready[i] is set for each socket that has something. 0: nothing came.
 static int wait(const S *list,unsigned count,unsigned char *ready,unsigned ms) {
@@ -93,6 +96,9 @@ static int sendTo(S s,const void *p,unsigned n,const Address &a) { return api.to
 static void room(S s) { const int n=65536; if(s!=None) api.option((unsigned)s,0xffff,0x1002,&n,4); }
 static void direct(S s) { const int one=1; api.option((unsigned)s,6,1,&one,4); }
 struct Set { unsigned count,s[64]; };
+static void block(S s,bool on) { unsigned no=!on; api.control((unsigned)s,(long)0x8004667e,&no); }
+static bool full() { return fault()==10035; }
+static bool takes(S s,unsigned ms) { Set set={1,{(unsigned)s}}; const int t[2]={(int)(ms/1000),(int)(ms%1000*1000)}; return api.select(0,0,&set,0,t)>0; }
 static int wait(const S *list,unsigned count,unsigned char *ready,unsigned ms) {
     Set set; set.count=0;
     for(unsigned i=0;i<count;i++) { ready[i]=0; if(list[i]!=None && set.count<64) set.s[set.count++]=(unsigned)list[i]; }
@@ -129,10 +135,26 @@ static S connect(const Address &to,unsigned from,unsigned ms) {
     return s;
 }
 #endif
+// Not for ever: a phone that has stopped reading would hold up the thread that also watches for its silence and for the Stop button.
+// slow: the last one was given up for that. What was sent is cut short then, so the line is of no more use.
+enum : unsigned { PutMost=2000 };
+static bool slow;
 static bool putAll(S s,const void *p,unsigned n) {
     const unsigned char *b=(const unsigned char*)p;
-    while(n) { const int k=put(s,b,n); if(k<=0) return false; b+=k; n-=(unsigned)k; }
-    return true;
+    const unsigned began=GetTickCount();
+    bool ok=true;
+    slow=false;
+    block(s,false);
+    while(n && ok) {
+        const int k=put(s,b,n);
+        if(k>0) { b+=k; n-=(unsigned)k; continue; }
+        if(k==0 || !full()) { ok=false; break; }
+        const unsigned went=GetTickCount()-began;
+        ok=went<PutMost && takes(s,PutMost-went);
+        slow=!ok;
+    }
+    block(s,true);
+    return ok;
 }
 static S door(unsigned port,bool udp) {
     const S s=raw(udp);
